@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { datePathPrefix, generatePublicToken, generateStorageKey, hashToken } from "@/lib/token";
+import { datePathPrefix, generatePublicToken, generateStorageKey, hashToken, PUBLIC_TOKEN_PATTERN } from "@/lib/token";
 import { sanitizeFilename, sanitizeMimeType } from "@/lib/sanitize";
-import { checkRateLimit, clientIpFrom } from "@/lib/ratelimit";
+import { clientIpFrom } from "@/lib/ratelimit";
 import { checkBan, recordStrike } from "@/lib/abuse";
 import { verifyTotp } from "@/lib/totp";
 import { getCapacity } from "@/lib/capacity";
 import { serverEnv } from "@/lib/env";
+import { readUploadRequest, requestLimit } from "@/lib/request";
+import { signUpload } from "@/lib/storage";
 import {
   ADMIN_UPLOAD_SAFETY_MARGIN_BYTES,
   MAX_DOWNLOADS_LIMIT,
@@ -17,9 +19,8 @@ import {
   MIN_DOWNLOADS_LIMIT,
   MIN_EXPIRATION_MINUTES,
   NEAR_FULL_EXPIRATION_MINUTES,
-  STORAGE_BUCKET,
   UPLOAD_INIT_RATE_LIMIT,
-  UPLOAD_INIT_RATE_WINDOW_MS,
+  UPLOAD_INIT_RATE_WINDOW_SECONDS,
 } from "@/lib/constants";
 
 const ABUSE_WARNING = " Repeated attempts to bypass this limit will result in a temporary ban.";
@@ -40,15 +41,16 @@ function bannedResponse(bannedUntil: string | null) {
 export async function POST(req: NextRequest) {
   const ip = clientIpFrom(req.headers);
 
-  let body: unknown;
+  let body: Record<string, unknown>;
   try {
-    body = await req.json();
+    body = await readUploadRequest(req);
   } catch {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  const { filename, mimeType, sizeBytes, expiresMinutes, maxDownloads, adminCode, groupToken } = (body ??
-    {}) as Record<string, unknown>;
+  const { filename, mimeType, sizeBytes, expiresMinutes, maxDownloads, adminCode, groupToken, groupUploadKey } = body;
+  const limited = await requestLimit(req, "upload-init", 120, 600);
+  if (limited) return limited;
 
   // A valid admin code is checked FIRST, before the ban/rate-limit checks
   // below, precisely so that a correct code can skip them — the operator's
@@ -58,6 +60,8 @@ export async function POST(req: NextRequest) {
   // rotating code is exactly what this system exists to deter.
   let isAdmin = false;
   if (typeof adminCode === "string" && adminCode.trim().length > 0) {
+    const adminLimited = await requestLimit(req, "admin-code", 60, 600);
+    if (adminLimited) return adminLimited;
     const secret = serverEnv.adminTotpSecret;
     isAdmin = !!secret && verifyTotp(secret, adminCode);
     if (!isAdmin) {
@@ -73,14 +77,13 @@ export async function POST(req: NextRequest) {
       return bannedResponse(ban.bannedUntil);
     }
 
-    const rate = checkRateLimit(`upload-init:${ip}`, UPLOAD_INIT_RATE_LIMIT, UPLOAD_INIT_RATE_WINDOW_MS);
-    if (!rate.allowed) {
-      const strike = await recordStrike(ip);
-      if (strike.banned) return bannedResponse(strike.bannedUntil);
-      return NextResponse.json(
-        { error: "Too many uploads. Please try again shortly." },
-        { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } }
-      );
+    const rate = await requestLimit(req, "upload-init-anon", UPLOAD_INIT_RATE_LIMIT, UPLOAD_INIT_RATE_WINDOW_SECONDS);
+    if (rate) {
+      if (rate.status === 429) {
+        const strike = await recordStrike(ip);
+        if (strike.banned) return bannedResponse(strike.bannedUntil);
+      }
+      return rate;
     }
   }
 
@@ -102,18 +105,17 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // A "crate": several files uploaded under one shared token instead of
-  // each getting its own (see /api/upload/group-token and
-  // ARCHITECTURE.md §22). Format-validated against exactly what
-  // generatePublicToken() produces — 32 random bytes, base64url-encoded —
-  // so this can't be used to force an arbitrary attacker-chosen
-  // token_hash into the table.
-  let groupTokenHash: string | null = null;
-  if (typeof groupToken === "string") {
-    if (!/^[A-Za-z0-9_-]{43}$/.test(groupToken)) {
-      return NextResponse.json({ error: "Invalid group token." }, { status: 400 });
+  let publicToken: string;
+  let groupUploadHash: string | null = null;
+  if (groupToken !== undefined || groupUploadKey !== undefined) {
+    if (typeof groupToken !== "string" || !PUBLIC_TOKEN_PATTERN.test(groupToken)
+        || typeof groupUploadKey !== "string" || !PUBLIC_TOKEN_PATTERN.test(groupUploadKey)) {
+      return NextResponse.json({ error: "Invalid crate upload credentials." }, { status: 400 });
     }
-    groupTokenHash = hashToken(groupToken);
+    publicToken = groupToken;
+    groupUploadHash = hashToken(groupUploadKey);
+  } else {
+    publicToken = generatePublicToken();
   }
 
   // Even an admin code can't outrun actual available space — it raises
@@ -125,7 +127,7 @@ export async function POST(req: NextRequest) {
     : MAX_FILE_SIZE_BYTES;
   const maxExpiration = isAdmin ? MAX_EXPIRATION_MINUTES_ADMIN : MAX_EXPIRATION_MINUTES;
 
-  if (typeof sizeBytes !== "number" || !Number.isFinite(sizeBytes) || sizeBytes <= 0) {
+  if (typeof sizeBytes !== "number" || !Number.isSafeInteger(sizeBytes) || sizeBytes <= 0) {
     return NextResponse.json({ error: "Invalid file size." }, { status: 400 });
   }
   if (sizeBytes > maxFileSize) {
@@ -195,9 +197,7 @@ export async function POST(req: NextRequest) {
   const safeMimeType = sanitizeMimeType(typeof mimeType === "string" ? mimeType : "");
 
   const storageKey = generateStorageKey();
-  const storagePath = `temp/${datePathPrefix()}/${storageKey}`;
-  const publicToken = groupTokenHash ? (groupToken as string) : generatePublicToken();
-  const tokenHash = groupTokenHash ?? hashToken(publicToken);
+  const storagePath = `${serverEnv.r2BucketName ? "r2" : "temp"}/${datePathPrefix()}/${storageKey}`;
 
   const admin = getSupabaseAdmin();
 
@@ -206,43 +206,48 @@ export async function POST(req: NextRequest) {
   // app/api/upload/confirm/route.ts). expiresMinutes is already fully
   // validated above, so it's safe to persist and trust again at confirm
   // time without re-validating.
-  const { data: row, error: insertError } = await admin
-    .from("files")
-    .insert({
-      token_hash: tokenHash,
+  const { data: uploadId, error: insertError } = await admin.rpc("reserve_upload", {
+    p_file: {
+      token_hash: hashToken(publicToken),
       storage_path: storagePath,
       original_filename: safeFilename,
       mime_type: safeMimeType,
       size_bytes: sizeBytes,
       expiration_minutes: expiresMinutes,
       max_downloads: normalizedMaxDownloads,
-      status: "pending",
       is_admin_upload: isAdmin,
       uploader_ip: ip,
-    })
-    .select("id")
-    .single();
+    },
+    p_quota_bytes: Math.floor(capacity.quotaBytes),
+    p_upload_hash: groupUploadHash,
+  });
 
-  if (insertError || !row) {
-    console.error("upload/init insert failed", insertError);
+  if (insertError || !uploadId) {
+    if (insertError?.message === "group_closed") {
+      return NextResponse.json({ error: "This crate cannot accept more files." }, { status: 409 });
+    }
+    if (insertError?.message === "storage_near_full") {
+      return NextResponse.json({ error: NEAR_FULL_MESSAGE, capacity: "near_full" }, { status: 409 });
+    }
+    if (insertError?.message === "storage_full") {
+      return NextResponse.json({ error: "There is not enough storage available for this file." }, { status: 503 });
+    }
+    console.error("upload/init reservation failed", insertError?.code);
     return NextResponse.json({ error: "Could not start upload." }, { status: 500 });
   }
 
-  const { data: signed, error: signError } = await admin.storage
-    .from(STORAGE_BUCKET)
-    .createSignedUploadUrl(storagePath);
-
-  if (signError || !signed) {
-    console.error("upload/init sign failed", signError);
-    await admin.from("files").delete().eq("id", row.id);
+  let upload;
+  try {
+    upload = await signUpload(storagePath, sizeBytes, safeFilename);
+  } catch {
+    console.error("upload/init sign failed");
+    await admin.from("files").delete().eq("id", uploadId);
     return NextResponse.json({ error: "Could not start upload." }, { status: 500 });
   }
 
   return NextResponse.json({
-    uploadId: row.id,
-    signedUrl: signed.signedUrl,
-    signedToken: signed.token,
-    storagePath,
+    uploadId,
+    upload,
     publicToken,
     shareUrl: `${serverEnv.siteUrl}/f/${publicToken}`,
     isAdmin,

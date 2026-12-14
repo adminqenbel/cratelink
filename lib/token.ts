@@ -1,5 +1,8 @@
 import { randomBytes, createHash } from "crypto";
 
+export const PUBLIC_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * The public share token. 256 bits of entropy from a CSPRNG, base64url
  * encoded (~43 chars, URL-safe, no padding). This is the only secret an

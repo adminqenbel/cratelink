@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { hashToken } from "@/lib/token";
-import { promoteToPermanent, updateStoragePath } from "@/lib/queries";
+import { promoteToPermanent } from "@/lib/queries";
 import { checkBan, recordStrike } from "@/lib/abuse";
 import { verifyTotp } from "@/lib/totp";
 import { clientIpFrom } from "@/lib/ratelimit";
 import { serverEnv } from "@/lib/env";
-import { STORAGE_BUCKET } from "@/lib/constants";
+import { readUploadRequest, requestLimit } from "@/lib/request";
 
 /**
  * Promotes a temporary file to permanent. Admin-gated: requires a fresh,
@@ -24,11 +23,7 @@ import { STORAGE_BUCKET } from "@/lib/constants";
  * simply matches zero rows. There is no window where cleanup can delete a
  * file that has already been (or is concurrently being) promoted.
  *
- * The storage object is then moved from temp/ to perm/ on a best-effort
- * basis. If that move fails, the DB row is already is_permanent = true, so
- * the cleanup sweep (which only ever targets is_permanent = false rows)
- * will never delete it — it just stays reachable at its old path until a
- * retry. No dangling-deletion risk either way.
+ * The storage key is immutable. Postgres is the source of truth for permanence.
  */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
@@ -45,13 +40,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
     );
   }
 
-  let body: unknown;
+  let body: Record<string, unknown>;
   try {
-    body = await req.json();
+    body = await readUploadRequest(req);
   } catch {
-    body = {};
+    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
-  const { adminCode } = (body ?? {}) as Record<string, unknown>;
+  const limited = await requestLimit(req, "admin-code", 60, 600);
+  if (limited) return limited;
+  const { adminCode } = body;
 
   const secret = serverEnv.adminTotpSecret;
   const isAdmin =
@@ -83,28 +80,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
       { error: "This link is no longer available to modify." },
       { status: 404 }
     );
-  }
-
-  // A crate is several files sharing one token — every file the update
-  // just promoted gets its storage object moved, independently, on a
-  // best-effort basis each. One file's move failing doesn't block or roll
-  // back the others; it just stays reachable at its old path until a
-  // retry, same reasoning as the single-file case (see the docstring above).
-  const admin = getSupabaseAdmin();
-  for (const file of promoted) {
-    if (!file.storagePath.startsWith("temp/")) continue;
-    const newPath = file.storagePath.replace(/^temp\//, "perm/");
-    const { error: moveError } = await admin.storage.from(STORAGE_BUCKET).move(file.storagePath, newPath);
-
-    if (!moveError) {
-      try {
-        await updateStoragePath(file.id, newPath);
-      } catch (err) {
-        console.error("keep-permanent path update failed", err);
-      }
-    } else {
-      console.error("keep-permanent storage move failed", moveError);
-    }
   }
 
   return NextResponse.json({ success: true, count: promoted.length });

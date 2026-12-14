@@ -71,7 +71,8 @@ export const EXPIRATION_START_BUFFER_SECONDS = 60;
 
 export const PENDING_UPLOAD_TTL_MS = 60 * 60 * 1000; // 1 hour
 
-export const CLEANUP_BATCH_SIZE = 200;
+// Keep the scheduled run inside the Workers Free subrequest budget.
+export const CLEANUP_BATCH_SIZE = 30;
 
 // Multi-file upload
 export const MAX_FILES_PER_BATCH = 50;
@@ -86,9 +87,8 @@ export const STRIKE_THRESHOLD = 3;
 export const BASE_BAN_MINUTES = 120;
 export const MAX_BAN_MINUTES = 3 * 24 * 60;
 
-// Per-IP request limits for anonymous traffic (see clientIpFrom +
-// checkRateLimit call sites). A valid admin code bypasses these too.
-export const UPLOAD_INIT_RATE_LIMIT = 30;
-export const UPLOAD_INIT_RATE_WINDOW_MS = 10 * 60 * 1000;
+// Per-IP request limits for anonymous traffic. A valid admin code bypasses these tighter limits.
+export const UPLOAD_INIT_RATE_LIMIT = 60;
+export const UPLOAD_INIT_RATE_WINDOW_SECONDS = 10 * 60;
 export const GROUP_TOKEN_RATE_LIMIT = 10;
-export const GROUP_TOKEN_RATE_WINDOW_MS = 10 * 60 * 1000;
+export const GROUP_TOKEN_RATE_WINDOW_SECONDS = 10 * 60;

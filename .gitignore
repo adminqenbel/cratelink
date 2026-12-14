@@ -16,6 +16,11 @@
 # next.js
 /.next/
 /out/
+/.open-next/
+/.wrangler/
+/.npm-cache/
+/.dev.vars*
+/supabase/.temp/
 
 # production
 /build

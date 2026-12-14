@@ -1,36 +1,37 @@
 import { NextRequest, NextResponse } from "next/server";
-import { generatePublicToken } from "@/lib/token";
+import { generatePublicToken, hashToken } from "@/lib/token";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { readUploadRequest, requestLimit } from "@/lib/request";
 import { checkBan, recordStrike } from "@/lib/abuse";
-import { checkRateLimit, clientIpFrom } from "@/lib/ratelimit";
+import { clientIpFrom } from "@/lib/ratelimit";
 import { verifyTotp } from "@/lib/totp";
 import { serverEnv } from "@/lib/env";
-import { GROUP_TOKEN_RATE_LIMIT, GROUP_TOKEN_RATE_WINDOW_MS } from "@/lib/constants";
+import { GROUP_TOKEN_RATE_LIMIT, GROUP_TOKEN_RATE_WINDOW_SECONDS } from "@/lib/constants";
 
 /**
  * Mints a single share token for a "crate" — several files uploaded
  * together under one link/QR that the recipient browses and downloads
- * individually from (see app/f/[token]/page.tsx). This doesn't create
- * any `files` row itself; the client calls /api/upload/init once per
- * file afterward, passing this token back as `groupToken` so each row is
- * inserted with the same token_hash. Rate-limited the same as starting
- * an upload, since minting a token is the first step of one — except for
- * a valid admin code, which bypasses it the same way /api/upload/init
- * does, so starting a crate never gets the operator blocked before they
- * even reach the per-file admin check.
+ * individually from (see app/f/[token]/page.tsx). A second, private key
+ * authorizes adding files and finalizing the crate. Rate-limited the same as starting
+ * an upload. A valid admin code bypasses the tighter anonymous checks.
  */
 export async function POST(req: NextRequest) {
   const ip = clientIpFrom(req.headers);
 
-  let body: unknown;
+  let body: Record<string, unknown>;
   try {
-    body = await req.json();
+    body = await readUploadRequest(req);
   } catch {
-    body = {};
+    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
-  const { adminCode } = (body ?? {}) as Record<string, unknown>;
+  const { adminCode } = body;
+  const limited = await requestLimit(req, "group-token", 20, 600);
+  if (limited) return limited;
 
   let isAdmin = false;
   if (typeof adminCode === "string" && adminCode.trim().length > 0) {
+    const adminLimited = await requestLimit(req, "admin-code", 60, 600);
+    if (adminLimited) return adminLimited;
     const secret = serverEnv.adminTotpSecret;
     isAdmin = !!secret && verifyTotp(secret, adminCode);
     if (!isAdmin) {
@@ -54,25 +55,31 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const rate = checkRateLimit(`group-token:${ip}`, GROUP_TOKEN_RATE_LIMIT, GROUP_TOKEN_RATE_WINDOW_MS);
-    if (!rate.allowed) {
-      const strike = await recordStrike(ip);
-      if (strike.banned) {
-        return NextResponse.json(
-          { error: "This IP has been temporarily banned for repeated abuse.", bannedUntil: strike.bannedUntil },
-          { status: 403 }
-        );
+    const rate = await requestLimit(req, "group-token-anon", GROUP_TOKEN_RATE_LIMIT, GROUP_TOKEN_RATE_WINDOW_SECONDS);
+    if (rate) {
+      if (rate.status === 429) {
+        const strike = await recordStrike(ip);
+        if (strike.banned) {
+          return NextResponse.json(
+            { error: "This IP has been temporarily banned for repeated abuse.", bannedUntil: strike.bannedUntil },
+            { status: 403 }
+          );
+        }
       }
-      return NextResponse.json(
-        { error: "Too many uploads. Please try again shortly." },
-        { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } }
-      );
+      return rate;
     }
   }
 
   const publicToken = generatePublicToken();
+  const uploadKey = generatePublicToken();
+  const { error } = await getSupabaseAdmin().from("upload_groups").insert({
+    token_hash: hashToken(publicToken),
+    upload_hash: hashToken(uploadKey),
+  });
+  if (error) return NextResponse.json({ error: "Could not start this crate." }, { status: 503 });
   return NextResponse.json({
     groupToken: publicToken,
+    groupUploadKey: uploadKey,
     shareUrl: `${serverEnv.siteUrl}/f/${publicToken}`,
   });
 }

@@ -555,7 +555,7 @@ export function UploadForm() {
     item: QueueItem,
     expiresMinutes: number,
     maxDownloads: number | null,
-    groupToken?: string
+    group?: { groupToken: string; groupUploadKey: string }
   ): Promise<QueueItem> {
     try {
       const initRes = await fetch("/api/upload/init", {
@@ -568,7 +568,7 @@ export function UploadForm() {
           expiresMinutes,
           maxDownloads,
           adminCode: adminCode.trim() || undefined,
-          groupToken,
+          ...group,
         }),
       });
 
@@ -587,7 +587,7 @@ export function UploadForm() {
 
       const init = await initRes.json();
 
-      await uploadFileWithProgress(init.signedUrl, item.file, (fraction) => {
+      await uploadFileWithProgress(init.upload, item.file, (fraction) => {
         setQueue((prev) => prev.map((q) => (q.id === item.id ? { ...q, progress: fraction } : q)));
       });
 
@@ -672,6 +672,7 @@ export function UploadForm() {
 
   async function handleGroupUpload(expiresMinutes: number, maxDownloads: number | null) {
     let groupToken: string;
+    let groupUploadKey: string;
     let shareUrl: string;
     try {
       const res = await fetch("/api/upload/group-token", {
@@ -694,6 +695,7 @@ export function UploadForm() {
       }
       const data = await res.json();
       groupToken = data.groupToken;
+      groupUploadKey = data.groupUploadKey;
       shareUrl = data.shareUrl;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not start this crate.");
@@ -712,7 +714,7 @@ export function UploadForm() {
       while (cursor < pending.length && !hitBan) {
         const idx = cursor++;
         try {
-          const done = await uploadOne(pending[idx], expiresMinutes, maxDownloads, groupToken);
+          const done = await uploadOne(pending[idx], expiresMinutes, maxDownloads, { groupToken, groupUploadKey });
           results[idx] = done;
           setQueue((prev) => prev.map((q) => (q.id === done.id ? done : q)));
         } catch (err) {
@@ -745,7 +747,7 @@ export function UploadForm() {
       const finalizeRes = await fetch("/api/upload/group-finalize", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ groupToken }),
+        body: JSON.stringify({ groupToken, groupUploadKey }),
       });
       if (finalizeRes.ok) {
         const finalized = await finalizeRes.json();

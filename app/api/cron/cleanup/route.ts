@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { serverEnv } from "@/lib/env";
 import { runCleanupSweep } from "@/lib/cleanup";
 
@@ -11,13 +12,15 @@ import { runCleanupSweep } from "@/lib/cleanup";
  */
 export async function GET(req: NextRequest) {
   const authHeader = req.headers.get("authorization");
-  if (authHeader !== `Bearer ${serverEnv.cronSecret}`) {
+  const secret = serverEnv.cronSecret;
+  const digest = (value: string) => createHash("sha256").update(value).digest();
+  if (!secret || !authHeader || !timingSafeEqual(digest(authHeader), digest(`Bearer ${secret}`))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   try {
     const summary = await runCleanupSweep();
-    return NextResponse.json({ success: true, ...summary });
+    return NextResponse.json({ success: summary.failed === 0, ...summary }, { status: summary.failed ? 503 : 200 });
   } catch (err) {
     console.error("cleanup sweep failed", err);
     return NextResponse.json({ error: "Cleanup sweep failed." }, { status: 500 });

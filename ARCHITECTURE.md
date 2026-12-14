@@ -1,5 +1,8 @@
 # Crate Link — Architecture
 
+The design notes below describe the original Vercel and Supabase Storage deployment.
+See [README.md](README.md) for the current Cloudflare Workers, R2, and Supabase architecture.
+
 Personal, temporary (or permanent-on-request) file sharing. Upload a file,
 get a short-lived link + QR code, share it; it stops working when it expires,
 hits its download limit, or the file is deleted from storage — whichever

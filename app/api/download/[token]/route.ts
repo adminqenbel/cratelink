@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { hashToken } from "@/lib/token";
+import { hashToken, PUBLIC_TOKEN_PATTERN, UUID_PATTERN } from "@/lib/token";
 import { consumeDownloadById, lookupActiveFiles } from "@/lib/queries";
-import { STORAGE_BUCKET, SIGNED_DOWNLOAD_URL_TTL_SECONDS } from "@/lib/constants";
+import { signDownload } from "@/lib/storage";
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Next otherwise uses GET for HEAD, which would consume a download slot.
+export function HEAD() {
+  return new Response(null, { status: 405, headers: { Allow: "GET" } });
+}
 
 /**
  * The only route that actually authorizes a download. It:
@@ -27,14 +29,17 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  */
 export async function GET(req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  if (!token || token.length > 200) {
+  if (!PUBLIC_TOKEN_PATTERN.test(token)) {
     return NextResponse.json({ error: "Link not found." }, { status: 404 });
+  }
+  if (/prefetch|prerender/i.test(`${req.headers.get("Sec-Purpose")} ${req.headers.get("Purpose")}`)) {
+    return new Response(null, { status: 204, headers: { "Cache-Control": "private, no-store" } });
   }
 
   const tokenHash = hashToken(token);
   let fileId = req.nextUrl.searchParams.get("file");
 
-  if (fileId && !UUID_RE.test(fileId)) {
+  if (fileId && !UUID_PATTERN.test(fileId)) {
     return NextResponse.json({ error: "Link not found." }, { status: 404 });
   }
 
@@ -64,17 +69,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
     return NextResponse.json({ error: "This link is no longer available." }, { status: 404 });
   }
 
-  const admin = getSupabaseAdmin();
-  const { data: signed, error: signError } = await admin.storage
-    .from(STORAGE_BUCKET)
-    .createSignedUrl(consumed.storage_path, SIGNED_DOWNLOAD_URL_TTL_SECONDS, {
-      download: consumed.original_filename,
-    });
-
-  if (signError || !signed) {
-    console.error("download sign failed", signError);
+  try {
+    const url = await signDownload(consumed.storage_path, consumed.original_filename);
+    return NextResponse.redirect(url, { status: 302, headers: { "Cache-Control": "private, no-store" } });
+  } catch {
+    console.error("download sign failed");
     return NextResponse.json({ error: "This link is no longer available." }, { status: 404 });
   }
 
-  return NextResponse.redirect(signed.signedUrl, { status: 302 });
 }

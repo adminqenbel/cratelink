@@ -8,7 +8,8 @@ import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { checkBan, recordStrike } from "@/lib/abuse";
 import { STRIKE_THRESHOLD } from "@/lib/constants";
 
-const hasEnv = !!process.env.NEXT_PUBLIC_SUPABASE_URL && !!process.env.SUPABASE_SERVICE_ROLE_KEY;
+const hasEnv = !!(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL)
+  && !!process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 // TEST-NET-3 (RFC 5737) — guaranteed not a real visitor's IP.
 function testIp() {

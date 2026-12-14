@@ -1,22 +1,27 @@
-import { describe, expect, it } from "vitest";
-import { checkRateLimit } from "@/lib/ratelimit";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { clientIpFrom } from "@/lib/ratelimit";
 
-describe("checkRateLimit", () => {
-  it("allows requests under the limit and blocks once exceeded", () => {
-    const key = `test-${Math.random()}`;
-    for (let i = 0; i < 3; i++) {
-      expect(checkRateLimit(key, 3, 60_000).allowed).toBe(true);
-    }
-    const blocked = checkRateLimit(key, 3, 60_000);
-    expect(blocked.allowed).toBe(false);
-    expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
+describe("clientIpFrom", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("uses the Cloudflare address only when explicitly configured", () => {
+    const headers = new Headers({
+      "CF-Connecting-IP": "2001:db8::1",
+      "X-Forwarded-For": "192.0.2.1",
+    });
+    vi.stubEnv("TRUST_CLOUDFLARE_IP", "0");
+    vi.stubEnv("VERCEL", "0");
+    expect(clientIpFrom(headers)).toBe("unknown");
+    vi.stubEnv("TRUST_CLOUDFLARE_IP", "1");
+    expect(clientIpFrom(headers)).toBe("2001:db8::1");
   });
 
-  it("tracks separate keys independently", () => {
-    const a = `a-${Math.random()}`;
-    const b = `b-${Math.random()}`;
-    expect(checkRateLimit(a, 1, 60_000).allowed).toBe(true);
-    expect(checkRateLimit(a, 1, 60_000).allowed).toBe(false);
-    expect(checkRateLimit(b, 1, 60_000).allowed).toBe(true);
+  it("ignores malformed addresses and untrusted forwarding headers", () => {
+    vi.stubEnv("TRUST_CLOUDFLARE_IP", "1");
+    const headers = new Headers({
+      "CF-Connecting-IP": "192.0.2.1, 192.0.2.2",
+      "X-Real-IP": "192.0.2.3",
+    });
+    expect(clientIpFrom(headers)).toBe("unknown");
   });
 });
