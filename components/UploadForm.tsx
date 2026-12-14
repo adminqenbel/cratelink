@@ -224,7 +224,7 @@ function ResultRow({ result }: { result: FileResult }) {
     if (!qrDataUrl) setQrDataUrl(url);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `cratelink-qr-${result.filename}.png`;
+    a.download = `file-link-qr-${result.filename}.png`;
     a.click();
   }
 
@@ -341,7 +341,7 @@ function GroupResultCard({ result }: { result: GroupResult }) {
     if (!qrDataUrl) return;
     const a = document.createElement("a");
     a.href = qrDataUrl;
-    a.download = "cratelink-qr-crate.png";
+    a.download = "file-link-qr-bundle.png";
     a.click();
   }
 
@@ -652,7 +652,7 @@ export function UploadForm() {
     }
     setZipProgress(null);
 
-    const zipName = `crate-${new Date().toISOString().slice(0, 10)}-${queue.length}-files.zip`;
+    const zipName = `file-link-${new Date().toISOString().slice(0, 10)}-${queue.length}-files.zip`;
     const zipFile = new File([zipBlob], zipName, { type: "application/zip" });
     const zipItem: QueueItem = { id: "zip-bundle", file: zipFile, status: "uploading" };
     setQueue([zipItem]);
@@ -936,7 +936,7 @@ export function UploadForm() {
       <div className="text-center py-4">
         <p className="font-display text-2xl text-[var(--accent)]">SERVER FULL</p>
         <p className="text-sm text-[var(--ink-soft)] mt-2">
-          Crate Link is out of storage space right now. Files expire and get cleaned up
+          File Link is out of storage space right now. Files expire and get cleaned up
           automatically over time, freeing up room — please check back in a while.
         </p>
       </div>

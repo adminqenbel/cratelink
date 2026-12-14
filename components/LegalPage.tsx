@@ -9,7 +9,7 @@ export function LegalPage({ title, updated, children }: { title: string; updated
         <p className="text-xs text-[var(--ink-soft)] mt-2">Last updated {updated}</p>
       </header>
       <div className="prose-legal">{children}</div>
-      <Link href="/" className="mt-5 inline-block text-xs text-[var(--ink-soft)] underline">Back to Crate Link</Link>
+      <Link href="/" className="mt-5 inline-block text-xs text-[var(--ink-soft)] underline">Back to File Link</Link>
     </main>
   );
 }

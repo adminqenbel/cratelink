@@ -73,7 +73,7 @@ export function ShareCodeControl({ publicToken, codeProof }: { publicToken: stri
             <button type="button" className="code-secondary" onClick={copy}>{copied ? "Copied" : "Copy code"}</button>
           </div>
           <CountdownTimer expiresAt={issued.expiresAt} isPermanent={false} />
-          <p className="text-xs text-[var(--ink-soft)]">Tell the recipient this code and have them choose Receive on Crate Link. Each code opens the transfer once.</p>
+          <p className="text-xs text-[var(--ink-soft)]">Tell the recipient this code and have them choose Receive on File Link. Each code opens the transfer once.</p>
           <button type="button" className="code-secondary" onClick={() => setIssued(null)}>Generate another code</button>
         </>
       ) : (

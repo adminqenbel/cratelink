@@ -49,6 +49,10 @@ body {
 }
 
 .site-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
   width: min(100%, 1168px);
   margin: 0 auto;
   padding: 26px clamp(20px, 5vw, 56px) 0;
@@ -61,23 +65,28 @@ body {
   font-size: 1.1rem;
   font-weight: 700;
   letter-spacing: -0.04em;
+  white-space: nowrap;
 }
 
-.site-mark, .panel-icon {
+.site-mark { flex: none; }
+
+.site-credit {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+}
+
+.site-credit:hover { color: var(--accent-hover); }
+
+.panel-icon {
   display: inline-grid;
   place-items: center;
   flex: 0 0 auto;
   font-weight: 600;
   line-height: 1;
-}
-
-.site-mark {
-  width: 35px;
-  height: 35px;
-  border-radius: 11px;
-  background: var(--accent);
-  color: white;
-  font-size: 1.3rem;
 }
 
 .home-layout {

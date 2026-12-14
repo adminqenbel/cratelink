@@ -63,11 +63,15 @@ describe.skipIf(!hasEnv)("Crate Link production schema (live Supabase)", () => {
   });
 
   it("serializes capacity checks and reservations", async () => {
-    const { data: used } = await getSupabaseAdmin().rpc("total_storage_used");
-    const quota = Number(used) + 13;
+    const { data: used, error } = await getSupabaseAdmin().rpc("total_storage_used");
+    expect(error).toBeNull();
+    const usedBytes = Number(used);
+    // Keep the initial usage below the full threshold even on a populated test database.
+    const reservation = Math.max(65_536, Math.ceil(usedBytes / 10));
+    const quota = usedBytes + Math.floor(reservation * 1.5);
     const results = await Promise.all([
-      reserve(hashToken(generatePublicToken()), null, 4, quota, 8),
-      reserve(hashToken(generatePublicToken()), null, 4, quota, 8),
+      reserve(hashToken(generatePublicToken()), null, 4, quota, reservation),
+      reserve(hashToken(generatePublicToken()), null, 4, quota, reservation),
     ]);
     expect(results.filter(({ data }) => data)).toHaveLength(1);
     expect(results.find(({ error }) => error)?.error?.message).toBe("storage_full");

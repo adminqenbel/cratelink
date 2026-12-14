@@ -36,7 +36,7 @@ export function ReceiveCodeForm() {
         setError("Could not open the transfer.");
       }
     } catch {
-      setError("Could not reach Crate Link. Please try again.");
+      setError("Could not reach File Link. Please try again.");
     }
     setBusy(false);
   }

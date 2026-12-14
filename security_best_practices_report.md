@@ -1,4 +1,4 @@
-# Crate Link security review
+# File Link security review
 
 The migration patches the Next.js and transitive dependency advisories found in the original checkout, restricts access to temporary uploads, and makes storage reservations and crate changes atomic. The production deployment uses a private Supabase Storage bucket.
 

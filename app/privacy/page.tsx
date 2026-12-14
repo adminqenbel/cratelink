@@ -1,12 +1,12 @@
 import { LegalPage } from "@/components/LegalPage";
 
-export const metadata = { title: "Privacy Policy — Crate Link" };
+export const metadata = { title: "Privacy Policy" };
 
 export default function PrivacyPage() {
   return (
     <LegalPage title="Privacy Policy" updated="14 December 2026">
       <p>
-        Crate Link is built with no user accounts and no login. This policy explains the limited
+        File Link is built with no user accounts and no login. This policy explains the limited
         data the Service does collect, why, and for how long.
       </p>
 

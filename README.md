@@ -1,6 +1,6 @@
-# Crate Link
+# File Link by Qenbel
 
-Crate Link shares files through expiring links and QR codes. A batch can produce individual links, a single downloadable ZIP, or a crate with separately downloadable files.
+File Link shares files through expiring links and QR codes. A batch can produce individual links, a single downloadable ZIP, or a crate with separately downloadable files.
 
 After uploading, choose **Share with a code** for a device that cannot scan a QR. A four-character code lasts up to 10 minutes. A six-character code lasts up to 24 hours. Both stop when the original transfer expires. The recipient enters the code under **Receive** on any app hostname. A code opens the transfer once, and the opened transfer shares the original download limit.
 
@@ -8,7 +8,7 @@ After uploading, choose **Share with a code** for a device that cannot scan a QR
 
 Cloudflare Workers runs the Next.js App Router via OpenNext. Supabase Postgres holds upload metadata, and a private Supabase Storage bucket holds the file bytes. Transfers go directly between the browser and Supabase via signed URLs. Pending uploads reserve up to the bucket's 50 MB file ceiling, and confirmation verifies the actual size before activating the link. A download request consumes its slot atomically before issuing a short-lived attachment URL.
 
-All three Worker domains serve the app. New links and QR codes use `https://cratelink.qenbel.site`. The other two hosts also accept `/f/<token>` and use the same database. Browser history is local to each origin.
+All three Worker domains serve the app. New links and QR codes use `https://filelink.qenbel.site`. The other two hosts also accept `/f/<token>` and use the same database. Browser history is local to each origin.
 
 | Component | Configuration |
 | --- | --- |

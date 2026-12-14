@@ -9,7 +9,7 @@ export default function NotFound() {
         href="/"
         className="inline-block mt-6 text-sm font-medium text-[var(--accent)] underline"
       >
-        Go to Crate Link
+        Go to File Link
       </Link>
     </TicketMessage>
   );

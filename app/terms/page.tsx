@@ -1,12 +1,12 @@
 import { LegalPage } from "@/components/LegalPage";
 
-export const metadata = { title: "Terms of Service — Crate Link" };
+export const metadata = { title: "Terms of Service" };
 
 export default function TermsPage() {
   return (
     <LegalPage title="Terms of Service" updated="23 September 2026">
       <p>
-        These Terms govern your use of Crate Link (&quot;the Service&quot;), a personal,
+        These Terms govern your use of File Link (&quot;the Service&quot;), a personal,
         temporary file-sharing tool operated by Hemapriyan RK (&quot;we&quot;, &quot;us&quot;).
         By uploading a file, downloading a file, or otherwise using the Service, you agree to
         these Terms. If you do not agree, do not use the Service.
@@ -14,7 +14,7 @@ export default function TermsPage() {
 
       <h2>1. What the Service is</h2>
       <p>
-        Crate Link lets someone upload a file, receive a link and QR code, and share that link
+        File Link lets someone upload a file, receive a link and QR code, and share that link
         so another person can download the file until it expires or reaches its download limit.
         There are no user accounts. We do not review, curate, endorse, promote, or otherwise
         participate in choosing or distributing the files people upload — we provide the
@@ -86,7 +86,7 @@ export default function TermsPage() {
 
       <h2>7. Copyright and illegal-content reports</h2>
       <p>
-        If you believe a file hosted through Crate Link infringes your copyright or other rights,
+        If you believe a file hosted through File Link infringes your copyright or other rights,
         or is illegal content described in §4, contact us at the address in §8 or §15 with:
       </p>
       <ul>

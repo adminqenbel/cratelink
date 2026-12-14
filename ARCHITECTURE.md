@@ -1,4 +1,4 @@
-# Crate Link — Architecture
+# File Link architecture
 
 The design notes below describe the original Vercel and Supabase Storage deployment.
 See [README.md](README.md) for the current Cloudflare Workers, R2, and Supabase architecture.

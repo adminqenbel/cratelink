@@ -26,7 +26,7 @@ export function ConsentBanner() {
     <div className="fixed bottom-0 inset-x-0 z-50 border-t border-[var(--line)] bg-[var(--paper)]/95 backdrop-blur px-4 py-3">
       <div className="max-w-xl mx-auto flex flex-col sm:flex-row items-center gap-3 text-center sm:text-left">
         <p className="text-xs text-[var(--ink-soft)] flex-1">
-          Crate Link can keep your last share link visible in this browser tab if you switch
+          File Link can keep your last share link visible in this browser tab if you switch
           away and come back, using temporary local storage — never sent to any server, cleared
           when you close the tab.
         </p>

@@ -14,7 +14,7 @@
   ],
   "triggers": { "crons": ["*/10 * * * *"] },
   "vars": {
-    "SITE_URL": "https://cratelink.qenbel.site",
+    "SITE_URL": "https://filelink.qenbel.site",
     "SUPABASE_URL": "https://xcqjbasuwoqjzscvbhkw.supabase.co",
     "STORAGE_QUOTA_BYTES": "900000000",
     "TRUST_CLOUDFLARE_IP": "1"

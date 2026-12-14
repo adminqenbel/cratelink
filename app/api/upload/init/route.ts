@@ -93,7 +93,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         error:
-          "Crate Link is out of storage space right now. Files expire and get cleaned up over " +
+          "File Link is out of storage space right now. Files expire and get cleaned up over " +
           "time, freeing up room — please wait a while and try again.",
         capacity: capacity.status,
       },
