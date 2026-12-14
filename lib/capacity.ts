@@ -18,9 +18,7 @@ export interface Capacity {
 
 /**
  * How full the storage bucket is, as a fraction of the configured quota.
- * See total_storage_used() (supabase/migrations/0003_capacity.sql) for why
- * this is computed from our own table rather than queried from Supabase
- * directly — there's no Management API token available to ask it.
+ * Counts pending reservations as well as bytes stored in confirmed files.
  */
 export async function getCapacity(): Promise<Capacity> {
   const admin = getSupabaseAdmin();

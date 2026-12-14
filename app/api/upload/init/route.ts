@@ -15,7 +15,6 @@ import {
   MAX_EXPIRATION_MINUTES,
   MAX_EXPIRATION_MINUTES_ADMIN,
   MAX_FILE_SIZE_BYTES,
-  MAX_FILE_SIZE_BYTES_ADMIN,
   MIN_DOWNLOADS_LIMIT,
   MIN_EXPIRATION_MINUTES,
   NEAR_FULL_EXPIRATION_MINUTES,
@@ -88,11 +87,7 @@ export async function POST(req: NextRequest) {
   }
 
   const capacity = await getCapacity();
-  // Admin bypasses the hard "full" block too — the maxFileSize calculation
-  // just below still keeps a real safety margin, so this can never actually
-  // push storage past its limit; it just stops treating "full" as an
-  // outright refusal for the one code path that's allowed to push closer
-  // to the edge.
+  // The database reservation still enforces the quota and admin headroom.
   if (capacity.status === "full" && !isAdmin) {
     return NextResponse.json(
       {
@@ -118,28 +113,22 @@ export async function POST(req: NextRequest) {
     publicToken = generatePublicToken();
   }
 
-  // Even an admin code can't outrun actual available space — it raises
-  // the ceiling up to what's really left, minus a safety margin, never
-  // past it.
-  const remainingBytes = Math.max(0, capacity.quotaBytes - capacity.usedBytes);
-  const maxFileSize = isAdmin
-    ? Math.max(0, Math.min(MAX_FILE_SIZE_BYTES_ADMIN, remainingBytes - ADMIN_UPLOAD_SAFETY_MARGIN_BYTES))
-    : MAX_FILE_SIZE_BYTES;
+  if (isAdmin && capacity.usedBytes + MAX_FILE_SIZE_BYTES + ADMIN_UPLOAD_SAFETY_MARGIN_BYTES > capacity.quotaBytes) {
+    return NextResponse.json({ error: "There is not enough storage available for a new upload." }, { status: 503 });
+  }
   const maxExpiration = isAdmin ? MAX_EXPIRATION_MINUTES_ADMIN : MAX_EXPIRATION_MINUTES;
 
   if (typeof sizeBytes !== "number" || !Number.isSafeInteger(sizeBytes) || sizeBytes <= 0) {
     return NextResponse.json({ error: "Invalid file size." }, { status: 400 });
   }
-  if (sizeBytes > maxFileSize) {
+  if (sizeBytes > MAX_FILE_SIZE_BYTES) {
     if (!isAdmin) {
       const strike = await recordStrike(ip);
       if (strike.banned) return bannedResponse(strike.bannedUntil);
     }
     return NextResponse.json(
       {
-        error: isAdmin
-          ? `Not enough storage space left for a file this size (${Math.floor(maxFileSize / (1024 * 1024))} MB available).`
-          : `File exceeds the ${Math.floor(maxFileSize / (1024 * 1024))} MB limit.${ABUSE_WARNING}`,
+        error: `File exceeds the ${MAX_FILE_SIZE_BYTES / 1_000_000} MB limit.${isAdmin ? "" : ABUSE_WARNING}`,
       },
       { status: 413 }
     );
@@ -197,7 +186,7 @@ export async function POST(req: NextRequest) {
   const safeMimeType = sanitizeMimeType(typeof mimeType === "string" ? mimeType : "");
 
   const storageKey = generateStorageKey();
-  const storagePath = `${serverEnv.r2BucketName ? "r2" : "temp"}/${datePathPrefix()}/${storageKey}`;
+  const storagePath = `temp/${datePathPrefix()}/${storageKey}`;
 
   const admin = getSupabaseAdmin();
 
@@ -213,6 +202,7 @@ export async function POST(req: NextRequest) {
       original_filename: safeFilename,
       mime_type: safeMimeType,
       size_bytes: sizeBytes,
+      reserved_bytes: MAX_FILE_SIZE_BYTES,
       expiration_minutes: expiresMinutes,
       max_downloads: normalizedMaxDownloads,
       is_admin_upload: isAdmin,
@@ -238,7 +228,7 @@ export async function POST(req: NextRequest) {
 
   let upload;
   try {
-    upload = await signUpload(storagePath, sizeBytes, safeFilename);
+    upload = await signUpload(storagePath);
   } catch {
     console.error("upload/init sign failed");
     await admin.from("files").delete().eq("id", uploadId);

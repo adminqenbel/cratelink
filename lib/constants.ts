@@ -4,7 +4,7 @@
 
 export const STORAGE_BUCKET = "droplink";
 
-export const MAX_FILE_SIZE_BYTES = 500 * 1024 * 1024; // 500 MB
+export const MAX_FILE_SIZE_BYTES = 50_000_000; // Matches the private Supabase bucket limit.
 
 // Quick-select presets shown in the UI. The server does not require an
 // exact match against this list — it validates against MIN/MAX below —
@@ -29,7 +29,6 @@ export const MAX_EXPIRATION_MINUTES = 30 * 24 * 60; // 30 days — standard cap
 
 // Elevated limits, only unlocked by a valid admin TOTP code (see lib/totp.ts).
 // Still finite — "admin" raises the ceiling, it doesn't remove one.
-export const MAX_FILE_SIZE_BYTES_ADMIN = 5 * 1024 * 1024 * 1024; // 5 GB
 export const MAX_EXPIRATION_MINUTES_ADMIN = 365 * 24 * 60; // 1 year
 
 // Quick-select presets; "Custom" (like expiration) covers anything else
@@ -38,15 +37,8 @@ export const ALLOWED_MAX_DOWNLOADS = [1, 5, 10] as const;
 export const MIN_DOWNLOADS_LIMIT = 1;
 export const MAX_DOWNLOADS_LIMIT = 100_000; // effectively "unlimited" but still bounded
 
-// Storage capacity gating. Supabase's free tier storage quota is small
-// (roughly 1 GB at the time of writing) and this app has no way to query
-// it directly via the anon/service-role keys — no Management API token —
-// so instead it tracks the one number it actually controls: the sum of
-// size_bytes across every row this app has ever written that isn't
-// deleted yet. That's an accurate proxy as long as this bucket is only
-// ever written to by this app, which it is. Override via
-// STORAGE_QUOTA_BYTES if your actual plan's quota differs.
-export const DEFAULT_STORAGE_QUOTA_BYTES = 1024 * 1024 * 1024; // 1 GB
+// Keep headroom below Supabase's 1 GB storage allowance.
+export const DEFAULT_STORAGE_QUOTA_BYTES = 900_000_000;
 // Above this fraction of quota used: restrict everyone to the shortest
 // expiration (faster turnover, sooner cleanup) and show a disclaimer.
 export const STORAGE_NEAR_FULL_RATIO = 0.85;

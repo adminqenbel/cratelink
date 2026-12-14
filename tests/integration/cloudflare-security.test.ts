@@ -18,11 +18,12 @@ describe.skipIf(!hasEnv)("Crate Link production schema (live Supabase)", () => {
     if (keys.length) await admin.from("request_limits").delete().in("key", keys);
   });
 
-  async function reserve(tokenHash: string, uploadHash: string | null, size = 4, quota = 8_000_000_000) {
+  async function reserve(tokenHash: string, uploadHash: string | null, size = 4, quota = 900_000_000, reservedBytes?: number) {
     const result = await getSupabaseAdmin().rpc("reserve_upload", {
       p_file: {
-        token_hash: tokenHash, storage_path: `r2/test/${generatePublicToken()}`,
+        token_hash: tokenHash, storage_path: `temp/test/${generatePublicToken()}`,
         original_filename: "test.txt", mime_type: "text/plain", size_bytes: size,
+        reserved_bytes: reservedBytes,
         expiration_minutes: 10, max_downloads: 1, is_admin_upload: false, uploader_ip: "192.0.2.1",
       },
       p_quota_bytes: quota, p_upload_hash: uploadHash,
@@ -63,8 +64,8 @@ describe.skipIf(!hasEnv)("Crate Link production schema (live Supabase)", () => {
     const { data: used } = await getSupabaseAdmin().rpc("total_storage_used");
     const quota = Number(used) + 13;
     const results = await Promise.all([
-      reserve(hashToken(generatePublicToken()), null, 8, quota),
-      reserve(hashToken(generatePublicToken()), null, 8, quota),
+      reserve(hashToken(generatePublicToken()), null, 4, quota, 8),
+      reserve(hashToken(generatePublicToken()), null, 4, quota, 8),
     ]);
     expect(results.filter(({ data }) => data)).toHaveLength(1);
     expect(results.find(({ error }) => error)?.error?.message).toBe("storage_full");

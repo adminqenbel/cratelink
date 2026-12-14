@@ -1,6 +1,6 @@
 /**
  * End-to-end lifecycle tests against a REAL Supabase project (not mocked).
- * Requires NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to be set
+ * Requires SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to be set
  * (see .env.example), the migration in supabase/migrations to be applied,
  * and a "droplink" storage bucket to exist. The whole suite is skipped
  * automatically if those aren't configured, so `npm test` still passes in
@@ -16,7 +16,8 @@ import { consumeDownload, lookupActiveFile, promoteToPermanent } from "@/lib/que
 import { runCleanupSweep } from "@/lib/cleanup";
 import { STORAGE_BUCKET } from "@/lib/constants";
 
-const hasEnv = !!process.env.NEXT_PUBLIC_SUPABASE_URL && !!process.env.SUPABASE_SERVICE_ROLE_KEY;
+const hasEnv = !!(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL)
+  && !!process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const createdIds: string[] = [];
 const createdPaths: string[] = [];
@@ -49,7 +50,7 @@ async function insertFile(overrides: Record<string, unknown> = {}) {
   const { error: uploadErr } = await admin.storage
     .from(STORAGE_BUCKET)
     .upload(data.storage_path, Buffer.from("hello world"), {
-      contentType: "text/plain",
+      contentType: "application/octet-stream",
       upsert: true,
     });
   if (uploadErr) throw uploadErr;

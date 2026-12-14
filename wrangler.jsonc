@@ -16,11 +16,10 @@
   "vars": {
     "SITE_URL": "https://cratelink.qenbel.site",
     "SUPABASE_URL": "https://xcqjbasuwoqjzscvbhkw.supabase.co",
-    "R2_BUCKET_NAME": "cratelink-files",
-    "STORAGE_QUOTA_BYTES": "8000000000",
+    "STORAGE_QUOTA_BYTES": "900000000",
     "TRUST_CLOUDFLARE_IP": "1"
   },
   "secrets": {
-    "required": ["SUPABASE_SERVICE_ROLE_KEY", "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "CRON_SECRET"]
+    "required": ["SUPABASE_SERVICE_ROLE_KEY", "CRON_SECRET"]
   }
 }

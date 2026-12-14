@@ -14,7 +14,6 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.0",
-    "aws4fetch": "1.0.20",
     "fflate": "^0.8.3",
     "next": "16.5.1",
     "qrcode": "^1.5.4",

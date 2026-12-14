@@ -138,7 +138,7 @@ export default function TermsPage() {
       <p>
         The Service has one non-account-based override mechanism (a rotating authenticator code)
         reserved for its operator, verified fresh on every use. A valid code raises the standard
-        file-size and expiration limits for an upload and can authorize keeping a file permanently.
+        expiration limit and can authorize keeping a file permanently.
         Storage capacity and request limits still apply. Content uploaded through the override
         remains subject to §§3–4.
       </p>

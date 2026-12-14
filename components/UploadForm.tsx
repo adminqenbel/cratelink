@@ -10,7 +10,6 @@ import {
   MAX_EXPIRATION_MINUTES,
   MAX_FILES_PER_BATCH,
   MAX_FILE_SIZE_BYTES,
-  MAX_FILE_SIZE_BYTES_ADMIN,
   MIN_DOWNLOADS_LIMIT,
   MIN_EXPIRATION_MINUTES,
   NEAR_FULL_EXPIRATION_MINUTES,
@@ -489,19 +488,12 @@ export function UploadForm() {
         setError(`You can send at most ${MAX_FILES_PER_BATCH} files at once.`);
         return prev;
       }
-      // The hard sanity ceiling here is the admin ceiling, not the standard
-      // one — a file between the two is allowed into the queue, and if
-      // Ship is pressed without a valid admin code, that's exactly what
-      // triggers the admin-code prompt (see handleUpload) rather than
-      // silently discarding the file at selection time.
-      const oversized = incomingArr.filter((f) => f.size > MAX_FILE_SIZE_BYTES_ADMIN);
-      const accepted = incomingArr.filter((f) => f.size <= MAX_FILE_SIZE_BYTES_ADMIN).slice(0, room);
+      const oversized = incomingArr.filter((f) => f.size > MAX_FILE_SIZE_BYTES);
+      const accepted = incomingArr.filter((f) => f.size <= MAX_FILE_SIZE_BYTES).slice(0, room);
 
       if (oversized.length > 0) {
         setError(
-          `${oversized.length} file${oversized.length > 1 ? "s exceed" : " exceeds"} the ${Math.floor(
-            MAX_FILE_SIZE_BYTES_ADMIN / (1024 * 1024 * 1024)
-          )} GB hard limit and ${oversized.length > 1 ? "were" : "was"} skipped.`
+          `${oversized.length} file${oversized.length > 1 ? "s exceed" : " exceeds"} the ${MAX_FILE_SIZE_BYTES / 1_000_000} MB limit and ${oversized.length > 1 ? "were" : "was"} skipped.`
         );
       } else if (incomingArr.length > room) {
         setError(`Only ${room} more file${room === 1 ? "" : "s"} could be added (${MAX_FILES_PER_BATCH} max).`);
@@ -547,8 +539,7 @@ export function UploadForm() {
   /** Whether the current form selections would need a valid admin code to go through. */
   function needsAdminCode(): boolean {
     const resolvedExpires = resolveExpiresMinutes();
-    if (resolvedExpires !== null && resolvedExpires > MAX_EXPIRATION_MINUTES) return true;
-    return queue.some((q) => q.file.size > MAX_FILE_SIZE_BYTES);
+    return resolvedExpires !== null && resolvedExpires > MAX_EXPIRATION_MINUTES;
   }
 
   async function uploadOne(
@@ -1000,9 +991,7 @@ export function UploadForm() {
           <div className="glass-panel rounded-xl p-6 w-full max-w-xs text-center">
             <p className="font-display text-xl text-[var(--crate-red)]">ADMIN CODE NEEDED</p>
             <p className="text-xs text-[var(--ink-soft)] mt-2">
-              A file over {Math.floor(MAX_FILE_SIZE_BYTES / (1024 * 1024))} MB or an expiration over{" "}
-              {Math.floor(MAX_EXPIRATION_MINUTES / (24 * 60))} days needs an admin code. Enter it now,
-              or cancel to go back and adjust your selections instead.
+              An expiration over {Math.floor(MAX_EXPIRATION_MINUTES / (24 * 60))} days needs an admin code.
             </p>
             <input
               type="text"
@@ -1078,7 +1067,7 @@ export function UploadForm() {
           <>
             <p className="font-medium">Drop files here</p>
             <p className="text-sm text-[var(--ink-soft)]">
-              or tap to browse · up to {MAX_FILES_PER_BATCH} files
+              or tap to browse · up to {MAX_FILES_PER_BATCH} files · {MAX_FILE_SIZE_BYTES / 1_000_000} MB each
             </p>
           </>
         )}
@@ -1253,7 +1242,7 @@ export function UploadForm() {
                 className="w-full bg-white border border-[var(--line)] rounded-md px-3 py-2 text-sm font-data"
               />
               <p className="text-xs text-[var(--ink-soft)] mt-1">
-                Unlocks larger files and longer expiration for this batch.
+                Unlocks a longer expiration for this batch.
               </p>
             </div>
           ) : (

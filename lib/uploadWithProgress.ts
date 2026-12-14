@@ -28,16 +28,10 @@ export function uploadFileWithProgress(
     xhr.onerror = () => reject(new Error("Upload failed."));
     xhr.onabort = () => reject(new Error("Upload cancelled."));
 
-    if (target.backend === "r2") {
-      for (const [name, value] of Object.entries(target.headers)) xhr.setRequestHeader(name, value);
-      xhr.send(file);
-      return;
-    }
-    if (target.anonKey) xhr.setRequestHeader("apikey", target.anonKey);
     xhr.setRequestHeader("x-upsert", "false");
     const form = new FormData();
-    form.append("cacheControl", "3600");
-    form.append("", file);
+    form.append("cacheControl", "0");
+    form.append("", new Blob([file], { type: "application/octet-stream" }), file.name);
     xhr.send(form);
   });
 }

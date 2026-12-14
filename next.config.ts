@@ -11,7 +11,7 @@ const nextConfig: NextConfig = {
       "img-src 'self' data: blob:",
       "font-src 'self'",
       "worker-src 'self' blob:",
-      "connect-src 'self' https://*.r2.cloudflarestorage.com https://*.supabase.co",
+      "connect-src 'self' https://*.supabase.co",
       "object-src 'none'",
       "base-uri 'none'",
       "frame-ancestors 'none'",

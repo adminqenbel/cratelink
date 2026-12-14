@@ -1,8 +1,6 @@
 export type FileStatus = "pending" | "active" | "deleting" | "deleted";
 
-export type UploadTarget =
-  | { url: string; backend: "supabase"; anonKey?: string }
-  | { url: string; backend: "r2"; headers: Record<string, string> };
+export type UploadTarget = { url: string; backend: "supabase" };
 
 export interface FileRow {
   id: string;

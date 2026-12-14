@@ -76,8 +76,8 @@ export default function PrivacyPage() {
         <strong>File content</strong> is deleted from storage once its link expires, reaches its
         download limit, or is kept permanently reversed — enforced immediately at the link level
         (an expired link stops working the instant it expires, regardless of when the underlying
-        file is physically removed), with physical removal following shortly after via an
-        automated cleanup process.
+        file is physically removed). Automated cleanup removes file contents once the original
+        upload URL has expired and pending transfers have had time to finish.
       </p>
       <p>
         <strong>The associated record</strong> (filename, size, timestamps, uploader IP, and
