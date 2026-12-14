@@ -66,7 +66,7 @@ export function StatsToggle({ token, fileId }: { token: string; fileId?: string 
       {open && (
         <div className="mt-2 rounded-md border border-[var(--line)] bg-white/70 p-3 text-xs font-data">
           {loading && <p className="text-[var(--ink-soft)]">Loading…</p>}
-          {error && <p className="text-[var(--crate-red)]">{error}</p>}
+          {error && <p className="text-[var(--accent)]">{error}</p>}
           {stats && (
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
               <dt className="text-[var(--ink-soft)]">Downloads</dt>

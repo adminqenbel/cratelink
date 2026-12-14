@@ -44,7 +44,7 @@ export function CountdownTimer({
   }, [expiresAt, isPermanent, onExpire]);
 
   if (isPermanent) {
-    return <p className="text-sm font-data text-[var(--crate-red)]">Kept permanently</p>;
+    return <p className="text-sm font-data text-[var(--accent)]">Kept permanently</p>;
   }
 
   if (remaining === null) return null;
@@ -52,7 +52,7 @@ export function CountdownTimer({
   return (
     <p
       className={`text-sm font-data ${
-        remaining <= 0 ? "text-[var(--crate-red)]" : "text-[var(--ink-soft)]"
+        remaining <= 0 ? "text-[var(--accent)]" : "text-[var(--ink-soft)]"
       }`}
     >
       {remaining <= 0 ? "Expired" : `Expires in ${formatRemaining(remaining)}`}

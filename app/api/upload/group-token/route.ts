@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generatePublicToken, hashToken } from "@/lib/token";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { mintCodeProof } from "@/lib/share-codes";
 import { readUploadRequest, requestLimit } from "@/lib/request";
 import { checkBan, recordStrike } from "@/lib/abuse";
 import { clientIpFrom } from "@/lib/ratelimit";
@@ -80,6 +81,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     groupToken: publicToken,
     groupUploadKey: uploadKey,
+    codeProof: mintCodeProof(publicToken),
     shareUrl: `${serverEnv.siteUrl}/f/${publicToken}`,
   });
 }

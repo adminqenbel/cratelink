@@ -4,7 +4,7 @@ export const metadata = { title: "Privacy Policy — Crate Link" };
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="23 September 2026">
+    <LegalPage title="Privacy Policy" updated="14 December 2026">
       <p>
         Crate Link is built with no user accounts and no login. This policy explains the limited
         data the Service does collect, why, and for how long.
@@ -47,6 +47,10 @@ export default function PrivacyPage() {
         database could not reconstruct working download links from it. Anyone who has the token
         (because you shared it with them) can use it to view file info and download the file;
         that&apos;s how the Service is designed to work.
+      </p>
+      <p>
+        If you generate a receive code, we store its keyed hash and expiry. A code can be used
+        once to open the transfer. We use short-lived IP-based counters to limit code guessing.
       </p>
 
       <h2>4. Local browser storage (not cookies)</h2>

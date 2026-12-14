@@ -46,13 +46,13 @@ function RecentLinkRow({ entry }: { entry: HistoryEntry }) {
       <div className="flex gap-2 mt-2">
         <button
           onClick={copyLink}
-          className="rounded-md border border-[var(--crate-red)] text-[var(--crate-red)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--crate-red)] hover:text-white transition-colors"
+          className="rounded-md border border-[var(--accent)] text-[var(--accent)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--accent)] hover:text-white transition-colors"
         >
           {copied ? "Copied!" : "Copy link"}
         </button>
         <button
           onClick={toggleQr}
-          className="rounded-md border border-[var(--crate-red)] text-[var(--crate-red)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--crate-red)] hover:text-white transition-colors"
+          className="rounded-md border border-[var(--accent)] text-[var(--accent)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--accent)] hover:text-white transition-colors"
         >
           {showQr ? "Hide QR" : "Show QR"}
         </button>

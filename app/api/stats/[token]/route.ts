@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { lookupActiveFiles } from "@/lib/queries";
-import { hashToken } from "@/lib/token";
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { UUID_PATTERN } from "@/lib/token";
+import { isShareAccessToken, limitShareExpiry, resolveShareAccess } from "@/lib/share-codes";
 
 /**
  * Public stats for a share link: download count, remaining downloads,
@@ -21,18 +20,22 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  */
 export async function GET(req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  if (!token || token.length > 200) {
+  if (!isShareAccessToken(token)) {
     return NextResponse.json({ error: "Link not found." }, { status: 404 });
   }
 
   const fileId = req.nextUrl.searchParams.get("file");
-  if (fileId && !UUID_RE.test(fileId)) {
+  if (fileId && !UUID_PATTERN.test(fileId)) {
     return NextResponse.json({ error: "Link not found." }, { status: 404 });
   }
 
   let files;
+  let receiptExpiry: string | undefined;
   try {
-    files = await lookupActiveFiles(hashToken(token));
+    const access = await resolveShareAccess(token);
+    if (!access) return NextResponse.json({ error: "This link is no longer available." }, { status: 404 });
+    files = await lookupActiveFiles(access.tokenHash);
+    receiptExpiry = access.expiresAt;
   } catch (err) {
     console.error("stats lookup failed", err);
     return NextResponse.json({ error: "Something went wrong." }, { status: 500 });
@@ -48,7 +51,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
     downloadCount: file.download_count,
     maxDownloads: file.max_downloads,
     createdAt: file.created_at,
-    expiresAt: file.expires_at,
-    isPermanent: file.is_permanent,
+    expiresAt: limitShareExpiry(file.expires_at, receiptExpiry),
+    isPermanent: file.is_permanent && !receiptExpiry,
   });
 }

@@ -12,10 +12,10 @@ export function Footer() {
           is not liable for its content or use.
         </p>
         <p className="mt-3 text-xs text-[var(--ink-soft)] flex items-center justify-center gap-3">
-          <Link href="/terms" className="underline hover:text-[var(--crate-red)]">
+          <Link href="/terms" className="underline hover:text-[var(--accent)]">
             Terms
           </Link>
-          <Link href="/privacy" className="underline hover:text-[var(--crate-red)]">
+          <Link href="/privacy" className="underline hover:text-[var(--accent)]">
             Privacy
           </Link>
         </p>

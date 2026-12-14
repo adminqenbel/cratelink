@@ -65,7 +65,7 @@ export function CrateFileList({
   if (expired) {
     return (
       <div className="text-center">
-        <p className="font-display text-2xl text-[var(--crate-red)]">LINK EXPIRED</p>
+        <p className="font-display text-2xl text-[var(--accent)]">LINK EXPIRED</p>
         <p className="text-sm text-[var(--ink-soft)] mt-1">This crate is no longer available.</p>
       </div>
     );
@@ -81,7 +81,7 @@ export function CrateFileList({
         <button
           onClick={handleDownloadAll}
           disabled={downloadingAll}
-          className="rounded-md bg-[var(--crate-red)] text-white text-sm font-medium px-4 py-2 hover:bg-[var(--crate-red-deep)] transition-colors disabled:opacity-60"
+          className="rounded-md bg-[var(--accent)] text-white text-sm font-medium px-4 py-2 hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-60"
         >
           {downloadingAll ? "Starting downloads…" : `Download all (${files.length} files)`}
         </button>
@@ -100,7 +100,7 @@ export function CrateFileList({
               </div>
               <a
                 href={`/api/download/${token}?file=${file.id}`}
-                className="shrink-0 rounded-md bg-[var(--crate-red)] text-white text-sm font-medium px-4 py-2 hover:bg-[var(--crate-red-deep)] transition-colors"
+                className="shrink-0 rounded-md bg-[var(--accent)] text-white text-sm font-medium px-4 py-2 hover:bg-[var(--accent-hover)] transition-colors"
               >
                 Download
               </a>

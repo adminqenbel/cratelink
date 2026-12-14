@@ -20,7 +20,7 @@ export function DownloadPanel({
   if (expired) {
     return (
       <div className="text-center">
-        <p className="font-display text-2xl text-[var(--crate-red)]">LINK EXPIRED</p>
+        <p className="font-display text-2xl text-[var(--accent)]">LINK EXPIRED</p>
         <p className="text-sm text-[var(--ink-soft)] mt-1">This file is no longer available.</p>
       </div>
     );
@@ -35,7 +35,7 @@ export function DownloadPanel({
       />
       <a
         href={`/api/download/${token}?file=${fileId}`}
-        className="w-full text-center rounded-md bg-[var(--crate-red)] text-white font-medium px-6 py-3 hover:bg-[var(--crate-red-deep)] transition-colors"
+        className="w-full text-center rounded-md bg-[var(--accent)] text-white font-medium px-6 py-3 hover:bg-[var(--accent-hover)] transition-colors"
       >
         Download file
       </a>

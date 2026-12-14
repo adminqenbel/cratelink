@@ -63,13 +63,13 @@ export async function consumeDownload(tokenHash: string): Promise<ConsumeDownloa
 /** Same atomicity as consumeDownload, scoped to one specific file within a token's group. */
 export async function consumeDownloadById(
   tokenHash: string,
-  fileId: string
+  fileId: string,
+  receiptHash?: string
 ): Promise<ConsumeDownloadRow | null> {
   const admin = getSupabaseAdmin();
-  const { data, error } = await admin.rpc("consume_download_by_id", {
-    p_token_hash: tokenHash,
-    p_file_id: fileId,
-  });
+  const { data, error } = receiptHash
+    ? await admin.rpc("consume_code_download", { p_receipt_hash: receiptHash, p_file_id: fileId })
+    : await admin.rpc("consume_download_by_id", { p_token_hash: tokenHash, p_file_id: fileId });
   if (error) throw error;
   const rows = data as ConsumeDownloadRow[] | null;
   return rows && rows.length > 0 ? rows[0] : null;

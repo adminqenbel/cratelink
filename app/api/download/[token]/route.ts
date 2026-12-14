@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { hashToken, PUBLIC_TOKEN_PATTERN, UUID_PATTERN } from "@/lib/token";
+import { UUID_PATTERN } from "@/lib/token";
+import { isShareAccessToken, resolveShareAccess } from "@/lib/share-codes";
 import { consumeDownloadById, lookupActiveFiles } from "@/lib/queries";
 import { signDownload } from "@/lib/storage";
 
@@ -29,37 +30,33 @@ export function HEAD() {
  */
 export async function GET(req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  if (!PUBLIC_TOKEN_PATTERN.test(token)) {
+  if (!isShareAccessToken(token)) {
     return NextResponse.json({ error: "Link not found." }, { status: 404 });
   }
   if (/prefetch|prerender/i.test(`${req.headers.get("Sec-Purpose")} ${req.headers.get("Purpose")}`)) {
     return new Response(null, { status: 204, headers: { "Cache-Control": "private, no-store" } });
   }
 
-  const tokenHash = hashToken(token);
   let fileId = req.nextUrl.searchParams.get("file");
 
   if (fileId && !UUID_PATTERN.test(fileId)) {
     return NextResponse.json({ error: "Link not found." }, { status: 404 });
   }
 
-  if (!fileId) {
-    let matches;
-    try {
-      matches = await lookupActiveFiles(tokenHash);
-    } catch (err) {
-      console.error("download lookup failed", err);
-      return NextResponse.json({ error: "Something went wrong." }, { status: 500 });
-    }
-    if (matches.length !== 1) {
-      return NextResponse.json({ error: "This link is no longer available." }, { status: 404 });
-    }
-    fileId = matches[0].id;
-  }
-
   let consumed;
   try {
-    consumed = await consumeDownloadById(tokenHash, fileId);
+    const access = await resolveShareAccess(token);
+    if (!access) {
+      return NextResponse.json({ error: "This link is no longer available." }, { status: 404 });
+    }
+    if (!fileId) {
+      const matches = await lookupActiveFiles(access.tokenHash);
+      if (matches.length !== 1) {
+        return NextResponse.json({ error: "This link is no longer available." }, { status: 404 });
+      }
+      fileId = matches[0].id;
+    }
+    consumed = await consumeDownloadById(access.tokenHash, fileId, access.receiptHash);
   } catch (err) {
     console.error("download consume failed", err);
     return NextResponse.json({ error: "Something went wrong." }, { status: 500 });
@@ -76,5 +73,4 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
     console.error("download sign failed");
     return NextResponse.json({ error: "This link is no longer available." }, { status: 404 });
   }
-
 }

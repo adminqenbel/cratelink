@@ -1,113 +1,272 @@
 @import "tailwindcss";
 
-/*
-  Crate Link visual system.
-  Grounded in the shipping-crate / claim-ticket metaphor implied by the
-  name: red stencil ink on paper stock, a perforated tear-line between the
-  "stub" (wordmark) and the ticket body, and a single glass panel standing
-  in for a frosted plastic label sleeve. Red is used as flat ink (borders,
-  text, one stamp) — never as a gradient wash.
-*/
-
 :root {
   --paper: #ffffff;
-  --paper-warm: #fbf5f2;
-  --crate-red: #c4272d;
-  --crate-red-deep: #7a1519;
-  --ink: #1c1a19;
-  --ink-soft: #6b6360;
-  --line: #e6ddd7;
+  --ground: #f4f6fb;
+  --accent: #2648d8;
+  --accent-hover: #1b36a9;
+  --accent-soft: #eef2ff;
+  --danger: #ab2437;
+  --ink: #151d31;
+  --ink-soft: #526078;
+  --line: #dce2ed;
 }
 
 @theme inline {
   --color-paper: var(--paper);
-  --color-paper-warm: var(--paper-warm);
-  --color-crate-red: var(--crate-red);
-  --color-crate-red-deep: var(--crate-red-deep);
   --color-ink: var(--ink);
   --color-ink-soft: var(--ink-soft);
   --color-line: var(--line);
-  --font-display: var(--font-display);
-  --font-body: var(--font-body);
-  --font-data: var(--font-data);
+  --font-display: var(--font-geist);
+  --font-body: var(--font-geist);
+  --font-data: var(--font-mono);
 }
 
 body {
-  background: var(--paper-warm);
+  background: var(--ground);
   color: var(--ink);
-  font-family: var(--font-body), sans-serif;
-  background-image:
-    radial-gradient(ellipse 900px 500px at 50% -10%, rgba(196, 39, 45, 0.09), transparent 60%),
-    radial-gradient(circle, rgba(28, 26, 25, 0.07) 1px, transparent 1px);
-  background-size:
-    100% 100%,
-    22px 22px;
-  background-position:
-    0 0,
-    0 0;
+  font-family: var(--font-geist), sans-serif;
 }
 
 ::selection {
-  background: var(--crate-red);
+  background: var(--accent);
   color: var(--paper);
 }
 
 :focus-visible {
-  outline: 2px solid var(--crate-red);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 .font-display {
-  font-family: var(--font-display), sans-serif;
-  letter-spacing: 0.02em;
+  font-family: var(--font-geist), sans-serif;
+  font-weight: 650;
+  letter-spacing: -0.035em;
 }
 
 .font-data {
-  font-family: var(--font-data), monospace;
+  font-family: var(--font-mono), monospace;
 }
 
-/* The frosted glass ticket panel — the one place in the UI depth is real,
-   not decorative. */
-.glass-panel {
-  background: rgba(255, 255, 255, 0.62);
-  backdrop-filter: blur(20px) saturate(140%);
-  -webkit-backdrop-filter: blur(20px) saturate(140%);
-  border: 1px solid rgba(196, 39, 45, 0.16);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.6) inset,
-    0 24px 48px -24px rgba(122, 21, 25, 0.35);
+.site-header {
+  width: min(100%, 1168px);
+  margin: 0 auto;
+  padding: 26px clamp(20px, 5vw, 56px) 0;
 }
 
-/* Perforated tear-line between the stub and the ticket body, like a real
-   claim-check. Drawn as a dashed rule with punched dots, not a plain hr. */
-.tear-line {
-  position: relative;
-  height: 0;
-  border-top: 2px dashed rgba(28, 26, 25, 0.18);
+.site-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
 }
 
-.tear-line::before,
-.tear-line::after {
-  content: "";
-  position: absolute;
-  top: -7px;
-  width: 14px;
-  height: 14px;
-  border-radius: 999px;
-  background: var(--paper-warm);
-  border: 1px solid rgba(28, 26, 25, 0.12);
+.site-mark, .panel-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  font-weight: 600;
+  line-height: 1;
 }
 
-.tear-line::before {
-  left: -7px;
+.site-mark {
+  width: 35px;
+  height: 35px;
+  border-radius: 11px;
+  background: var(--accent);
+  color: white;
+  font-size: 1.3rem;
 }
 
-.tear-line::after {
-  right: -7px;
+.home-layout {
+  width: min(100%, 1168px);
+  margin: 0 auto;
+  padding: 54px clamp(20px, 5vw, 56px) 50px;
 }
 
-/* Long-form legal content (Terms, Privacy). Deliberately plain — this is
-   reading material, not a UI surface that needs the ticket motif. */
+.home-intro { margin-bottom: 34px; }
+
+.home-intro h1 {
+  max-width: 850px;
+  font-size: clamp(2.35rem, 7vw, 5.1rem);
+  font-weight: 660;
+  line-height: 0.99;
+  letter-spacing: -0.075em;
+  text-wrap: balance;
+}
+
+.home-intro p {
+  margin-top: 16px;
+  color: var(--ink-soft);
+  font-size: clamp(0.95rem, 2.5vw, 1.11rem);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.transfer-grid { display: grid; gap: 16px; align-items: start; }
+
+@media (min-width: 768px) {
+  .transfer-grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 22px; }
+}
+
+.transfer-switch {
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 0 0 14px;
+  padding: 4px;
+  background: #e9edf7;
+  border-radius: 13px;
+}
+
+@media (max-width: 767px) {
+  .transfer-switch { display: grid; }
+  .home-layout { padding-top: 38px; }
+  .home-intro { margin-bottom: 24px; }
+}
+
+.transfer-switch button {
+  min-height: 42px;
+  border-radius: 10px;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.transfer-switch button[aria-pressed="true"] {
+  color: var(--ink);
+  background: white;
+  box-shadow: 0 1px 5px #17285815;
+}
+
+.send-panel, .receive-panel, .surface {
+  min-width: 0;
+  border-radius: 24px;
+}
+
+.send-panel, .surface {
+  background: white;
+  border: 1px solid var(--line);
+  box-shadow: 0 12px 34px -28px #122b6460;
+}
+
+.send-panel, .receive-panel { padding: clamp(19px, 3.5vw, 30px); }
+
+.send-panel-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.send-panel h2, .receive-panel h2 {
+  font-size: clamp(1.28rem, 3vw, 1.65rem);
+  font-weight: 650;
+  letter-spacing: -0.045em;
+}
+
+.panel-icon { width: 39px; height: 39px; border-radius: 12px; font-size: 1.35rem; }
+.send-icon { background: var(--accent-soft); color: var(--accent); }
+
+.receive-panel {
+  color: #fff;
+  background: linear-gradient(150deg, #1c3172, #101d41 72%);
+  box-shadow: 0 20px 40px -34px #0c1c58;
+}
+
+.receive-panel :focus-visible { outline-color: #c1d2ff; }
+.receive-icon { background: #ffffff1a; border: 1px solid #ffffff24; margin-bottom: 17px; }
+.receive-intro { margin: 7px 0 23px; color: #d0d9f1; font-size: 0.89rem; line-height: 1.5; }
+
+.receive-form label { display: block; margin: 0 0 7px; color: #eaf0ff; font-size: 0.82rem; font-weight: 550; }
+
+.receive-form input {
+  width: 100%;
+  min-height: 54px;
+  padding: 10px 13px;
+  border: 1px solid #ffffff42;
+  border-radius: 11px;
+  background: #ffffff0d;
+  color: white;
+  font-family: var(--font-mono), monospace;
+  font-size: 1.25rem;
+  letter-spacing: 0.18em;
+}
+
+.receive-form input::placeholder { color: #adbadd; font-family: var(--font-geist), sans-serif; font-size: 0.95rem; letter-spacing: 0; }
+.receive-form input[aria-invalid="true"] { border-color: #ffb0bc; }
+.receive-error { margin-top: 8px; color: #ffd2d9; font-size: 0.8rem; }
+
+.receive-button, .share-code-open {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  font-weight: 650;
+}
+
+.receive-button {
+  margin-top: 13px;
+  min-height: 49px;
+  border-radius: 11px;
+  padding: 10px 14px;
+  background: #f7f9ff;
+  color: #162850;
+  font-size: 0.9rem;
+}
+
+.receive-button:hover { background: #dce6ff; }
+.receive-button:disabled { opacity: 0.65; }
+
+.share-code-open {
+  margin-top: 13px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: var(--accent-hover);
+  background: var(--accent-soft);
+  font-size: 0.84rem;
+}
+
+.share-code-open:hover { background: #e0e8ff; }
+
+.share-code-control {
+  display: grid;
+  gap: 10px;
+  margin-top: 13px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid #d6e0fb;
+  background: #f4f7ff;
+}
+
+.code-options { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.code-options button { padding: 8px 6px; border-radius: 8px; border: 1px solid var(--line); background: white; font-size: 0.78rem; }
+.code-options button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-hover); }
+.code-options span { display: block; margin-top: 3px; color: var(--ink-soft); font-size: 0.69rem; }
+.code-display { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; }
+.code-display > span { font-size: clamp(1.35rem, 6vw, 2rem); letter-spacing: 0.16em; font-weight: 500; user-select: all; }
+.code-primary, .code-secondary { justify-self: start; padding: 7px 11px; border-radius: 8px; font-size: 0.78rem; font-weight: 650; }
+.code-primary { background: var(--accent); color: white; }
+.code-primary:hover { background: var(--accent-hover); }
+.code-primary:disabled { opacity: 0.65; }
+.code-secondary { border: 1px solid #c6d2ed; color: var(--accent-hover); background: white; }
+.code-secondary:hover { border-color: var(--accent); }
+
+.page-frame {
+  width: min(100% - 32px, 640px);
+  margin: 42px auto;
+}
+
+.file-heading {
+  font-size: clamp(1.6rem, 4vw, 2.25rem);
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
+}
+
+/* Long-form content on the Terms and Privacy pages. */
 .prose-legal h2 {
   font-weight: 600;
   font-size: 1rem;
@@ -138,7 +297,7 @@ body {
 }
 
 .prose-legal a {
-  color: var(--crate-red);
+  color: var(--accent);
   text-decoration: underline;
 }
 

@@ -10,7 +10,7 @@ export default function TokenNotFound() {
       </p>
       <Link
         href="/"
-        className="inline-block mt-6 text-sm font-medium text-[var(--crate-red)] underline"
+        className="inline-block mt-6 text-sm font-medium text-[var(--accent)] underline"
       >
         Send your own file
       </Link>

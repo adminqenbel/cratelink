@@ -36,10 +36,11 @@ export async function runCleanupSweep(): Promise<CleanupSummary> {
   }
 
   const now = new Date().toISOString();
-  const [groups, limits] = await Promise.all([
+  const [groups, limits, codes] = await Promise.all([
     admin.from("upload_groups").delete().lt("expires_at", now),
     admin.from("request_limits").delete().lt("reset_at", now),
+    admin.from("share_codes").delete().lt("expires_at", now),
   ]);
-  if (groups.error || limits.error) console.error("cleanup: expired bookkeeping deletion failed");
+  if (groups.error || limits.error || codes.error) console.error("cleanup: expired bookkeeping deletion failed");
   return { removed: removed.length, failed: candidates.length - removed.length };
 }

@@ -18,6 +18,10 @@ export const serverEnv = {
   get cronSecret() {
     return process.env.CRON_SECRET;
   },
+  get shareCodeSecret() {
+    const secret = process.env.SHARE_CODE_SECRET;
+    return secret && secret.length >= 32 ? secret : undefined;
+  },
   get siteUrl() {
     return new URL(process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").origin;
   },

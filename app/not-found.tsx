@@ -7,7 +7,7 @@ export default function NotFound() {
       <p className="text-sm text-[var(--ink-soft)] mt-2">There&apos;s nothing at this address.</p>
       <Link
         href="/"
-        className="inline-block mt-6 text-sm font-medium text-[var(--crate-red)] underline"
+        className="inline-block mt-6 text-sm font-medium text-[var(--accent)] underline"
       >
         Go to Crate Link
       </Link>

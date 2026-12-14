@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { lookupActiveFiles } from "@/lib/queries";
-import { hashToken } from "@/lib/token";
+import { limitShareExpiry, resolveShareAccess } from "@/lib/share-codes";
 import { DownloadPanel } from "@/components/DownloadPanel";
 import { CrateFileList } from "@/components/CrateFileList";
 
@@ -23,83 +23,35 @@ export default async function DownloadPage({
 }) {
   const { token } = await params;
 
-  // A malformed/oversized token can never match a real row, so reject it
-  // before touching the database.
-  if (!token || token.length > 200) {
-    notFound();
-  }
+  const access = await resolveShareAccess(token);
+  if (!access) notFound();
+  const files = await lookupActiveFiles(access.tokenHash);
+  if (files.length === 0) notFound();
 
-  const files = await lookupActiveFiles(hashToken(token));
-  if (files.length === 0) {
-    notFound();
-  }
-
-  // A "crate" (ARCHITECTURE.md §22): several files sharing one token,
-  // browsed and downloaded individually. The overwhelmingly common case —
-  // one file, one link — renders exactly as before.
   const isCrate = files.length > 1;
   const first = files[0];
-  const isAdminUpload = files.some((f) => f.is_admin_upload);
+  const expiresAt = limitShareExpiry(first.expires_at, access.expiresAt);
+  const isPermanent = first.is_permanent && !access.expiresAt;
 
   return (
-    <main className="min-h-svh flex items-center justify-center px-4 py-8">
-      <div className="w-full max-w-xl">
-        <div
-          className={`glass-panel rounded-2xl overflow-hidden ${
-            isAdminUpload ? "outline outline-2 outline-[var(--crate-red)]" : ""
-          }`}
-        >
-          <div className="px-8 sm:px-12 pt-8 pb-5 text-center">
-            <p className="font-display text-4xl tracking-wide">
-              <span className="text-[var(--crate-red)]">CRATE</span> LINK
-            </p>
-            {isAdminUpload && (
-              <p className="mt-2 text-[10px] font-data tracking-wide inline-block rounded-full bg-[var(--crate-red)] text-white px-2.5 py-0.5">
-                ADMIN UPLOAD
-              </p>
-            )}
-          </div>
-
-          <div className="tear-line mx-10" />
-
-          <div className="px-8 sm:px-12 py-10">
-            {isCrate ? (
-              <>
-                <p className="text-center text-sm text-[var(--ink-soft)] mb-4">
-                  {files.length} files in this crate
-                </p>
-                <CrateFileList
-                  token={token}
-                  files={files.map((f) => ({
-                    id: f.id,
-                    filename: f.original_filename,
-                    sizeBytes: f.size_bytes,
-                  }))}
-                  expiresAt={first.expires_at}
-                  isPermanent={first.is_permanent}
-                />
-              </>
-            ) : (
-              <>
-                <div className="text-center mb-6 max-w-xs mx-auto">
-                  <p className="font-medium break-all">{first.original_filename}</p>
-                  <p className="text-sm text-[var(--ink-soft)] font-data">
-                    {formatBytes(first.size_bytes)}
-                  </p>
-                </div>
-                <div className="max-w-xs mx-auto">
-                  <DownloadPanel
-                    token={token}
-                    fileId={first.id}
-                    expiresAt={first.expires_at}
-                    isPermanent={first.is_permanent}
-                  />
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
+    <main className="page-frame surface px-5 sm:px-9 py-8">
+      <header className="mb-6 border-b border-[var(--line)] pb-6">
+        <span className="panel-icon send-icon mb-4" aria-hidden="true">↓</span>
+        <h1 className="file-heading">{isCrate ? `${files.length} shared files` : first.original_filename}</h1>
+        <p className="mt-2 text-sm text-[var(--ink-soft)]">
+          {isCrate ? "Choose a file or download the full transfer." : formatBytes(first.size_bytes)}
+        </p>
+      </header>
+      {isCrate ? (
+        <CrateFileList
+          token={token}
+          files={files.map((file) => ({ id: file.id, filename: file.original_filename, sizeBytes: file.size_bytes }))}
+          expiresAt={expiresAt}
+          isPermanent={isPermanent}
+        />
+      ) : (
+        <DownloadPanel token={token} fileId={first.id} expiresAt={expiresAt} isPermanent={isPermanent} />
+      )}
     </main>
   );
 }

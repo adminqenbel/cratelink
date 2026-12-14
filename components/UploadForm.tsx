@@ -20,6 +20,7 @@ import { addToHistory } from "@/lib/history";
 import { uploadFileWithProgress } from "@/lib/uploadWithProgress";
 import { CountdownTimer } from "./CountdownTimer";
 import { StatsToggle } from "./StatsToggle";
+import { ShareCodeControl } from "./ShareCodeControl";
 
 type Stage = "idle" | "choosing" | "uploading" | "ready" | "banned";
 const CUSTOM = "custom" as const;
@@ -46,6 +47,7 @@ interface FileResult {
   expiresAt: string | null;
   isPermanent: boolean;
   isAdmin: boolean;
+  codeProof?: string;
 }
 
 interface GroupResult {
@@ -55,6 +57,7 @@ interface GroupResult {
   expiresAt: string | null;
   isPermanent: boolean;
   isAdmin: boolean;
+  codeProof?: string;
 }
 
 type QueueStatus = "queued" | "uploading" | "done" | "error";
@@ -83,14 +86,14 @@ function formatBytes(bytes: number): string {
 function QueueStatusIcon({ item }: { item: QueueItem }) {
   if (item.status === "done") {
     return (
-      <span className="text-[var(--crate-red)]" aria-label="Uploaded" title="Uploaded">
+      <span className="text-[var(--accent)]" aria-label="Uploaded" title="Uploaded">
         ✓
       </span>
     );
   }
   if (item.status === "error") {
     return (
-      <span className="text-[var(--crate-red)]" aria-label="Failed" title={item.error}>
+      <span className="text-[var(--accent)]" aria-label="Failed" title={item.error}>
         !
       </span>
     );
@@ -98,7 +101,7 @@ function QueueStatusIcon({ item }: { item: QueueItem }) {
   if (item.status === "uploading") {
     return (
       <span
-        className="inline-block w-3 h-3 rounded-full border-2 border-[var(--crate-red)] border-t-transparent animate-spin"
+        className="inline-block w-3 h-3 rounded-full border-2 border-[var(--accent)] border-t-transparent animate-spin"
         aria-label="Uploading"
       />
     );
@@ -149,7 +152,7 @@ function KeepPermanentlyControl({
     return (
       <button
         onClick={() => setOpen(true)}
-        className="rounded-md bg-[var(--crate-red)] text-white px-3 py-1.5 text-xs font-medium hover:bg-[var(--crate-red-deep)] transition-colors"
+        className="rounded-md bg-[var(--accent)] text-white px-3 py-1.5 text-xs font-medium hover:bg-[var(--accent-hover)] transition-colors"
       >
         Keep permanently
       </button>
@@ -170,7 +173,7 @@ function KeepPermanentlyControl({
         <button
           onClick={confirm}
           disabled={busy}
-          className="rounded-md bg-[var(--crate-red)] text-white px-3 py-1.5 text-xs font-medium hover:bg-[var(--crate-red-deep)] transition-colors disabled:opacity-50"
+          className="rounded-md bg-[var(--accent)] text-white px-3 py-1.5 text-xs font-medium hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-50"
         >
           {busy ? "…" : "Confirm"}
         </button>
@@ -184,7 +187,7 @@ function KeepPermanentlyControl({
           Cancel
         </button>
       </div>
-      {error && <p className="text-xs text-[var(--crate-red)]">{error}</p>}
+      {error && <p className="text-xs text-[var(--accent)]">{error}</p>}
     </div>
   );
 }
@@ -242,7 +245,7 @@ function ResultRow({ result }: { result: FileResult }) {
           <p className="font-medium text-sm break-all">
             {result.filename}
             {result.isAdmin && (
-              <span className="ml-2 align-middle inline-block rounded-full bg-[var(--crate-red)] text-white text-[10px] font-medium px-1.5 py-0.5 font-data">
+              <span className="ml-2 align-middle inline-block rounded-full bg-[var(--accent)] text-white text-[10px] font-medium px-1.5 py-0.5 font-data">
                 ADMIN
               </span>
             )}
@@ -250,6 +253,8 @@ function ResultRow({ result }: { result: FileResult }) {
           <CountdownTimer expiresAt={expiresAt} isPermanent={permanent} />
         </div>
       </div>
+
+      {result.codeProof && <ShareCodeControl publicToken={result.publicToken} codeProof={result.codeProof} />}
 
       {showQr && qrDataUrl && (
         <div className="mt-3 flex justify-center">
@@ -269,19 +274,19 @@ function ResultRow({ result }: { result: FileResult }) {
       <div className="flex flex-wrap items-center gap-2 mt-3">
         <button
           onClick={copyLink}
-          className="rounded-md border border-[var(--crate-red)] text-[var(--crate-red)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--crate-red)] hover:text-white transition-colors"
+          className="rounded-md border border-[var(--accent)] text-[var(--accent)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--accent)] hover:text-white transition-colors"
         >
           {copied ? "Copied!" : "Copy link"}
         </button>
         <button
           onClick={toggleQr}
-          className="rounded-md border border-[var(--crate-red)] text-[var(--crate-red)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--crate-red)] hover:text-white transition-colors"
+          className="rounded-md border border-[var(--accent)] text-[var(--accent)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--accent)] hover:text-white transition-colors"
         >
           {showQr ? "Hide QR" : "Show QR"}
         </button>
         <button
           onClick={downloadQr}
-          className="rounded-md border border-[var(--crate-red)] text-[var(--crate-red)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--crate-red)] hover:text-white transition-colors"
+          className="rounded-md border border-[var(--accent)] text-[var(--accent)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--accent)] hover:text-white transition-colors"
         >
           Save QR
         </button>
@@ -345,7 +350,7 @@ function GroupResultCard({ result }: { result: GroupResult }) {
       <p className="font-medium text-sm">
         {result.filenames.length} files
         {result.isAdmin && (
-          <span className="ml-2 align-middle inline-block rounded-full bg-[var(--crate-red)] text-white text-[10px] font-medium px-1.5 py-0.5 font-data">
+          <span className="ml-2 align-middle inline-block rounded-full bg-[var(--accent)] text-white text-[10px] font-medium px-1.5 py-0.5 font-data">
             ADMIN
           </span>
         )}
@@ -359,6 +364,8 @@ function GroupResultCard({ result }: { result: GroupResult }) {
           </li>
         ))}
       </ul>
+
+      {result.codeProof && <ShareCodeControl publicToken={result.publicToken} codeProof={result.codeProof} />}
 
       {qrDataUrl && (
         <div className="mt-3 flex justify-center">
@@ -378,13 +385,13 @@ function GroupResultCard({ result }: { result: GroupResult }) {
       <div className="flex flex-wrap items-center gap-2 mt-3">
         <button
           onClick={copyLink}
-          className="rounded-md border border-[var(--crate-red)] text-[var(--crate-red)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--crate-red)] hover:text-white transition-colors"
+          className="rounded-md border border-[var(--accent)] text-[var(--accent)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--accent)] hover:text-white transition-colors"
         >
           {copied ? "Copied!" : "Copy link"}
         </button>
         <button
           onClick={downloadQr}
-          className="rounded-md border border-[var(--crate-red)] text-[var(--crate-red)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--crate-red)] hover:text-white transition-colors"
+          className="rounded-md border border-[var(--accent)] text-[var(--accent)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--accent)] hover:text-white transition-colors"
         >
           Save QR
         </button>
@@ -603,6 +610,7 @@ export function UploadForm() {
           expiresAt: confirmed.expiresAt,
           isPermanent: false,
           isAdmin: !!init.isAdmin,
+          codeProof: init.codeProof,
         },
       };
     } catch (err) {
@@ -617,12 +625,15 @@ export function UploadForm() {
 
   function saveResults(results: FileResult[]) {
     if (!hasConsent() || results.length === 0) return;
+    const saved = results.map(({ shareUrl, publicToken, filename, expiresAt, isPermanent, isAdmin }) =>
+      ({ shareUrl, publicToken, filename, expiresAt, isPermanent, isAdmin })
+    );
     try {
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify(results));
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(saved));
     } catch {
       // storage unavailable — non-fatal
     }
-    addToHistory(results.map((r) => ({ ...r, createdAt: new Date().toISOString() })));
+    addToHistory(saved.map((r) => ({ ...r, createdAt: new Date().toISOString() })));
   }
 
   async function handleZipUpload(expiresMinutes: number, maxDownloads: number | null) {
@@ -665,6 +676,7 @@ export function UploadForm() {
     let groupToken: string;
     let groupUploadKey: string;
     let shareUrl: string;
+    let codeProof: string | undefined;
     try {
       const res = await fetch("/api/upload/group-token", {
         method: "POST",
@@ -688,6 +700,7 @@ export function UploadForm() {
       groupToken = data.groupToken;
       groupUploadKey = data.groupUploadKey;
       shareUrl = data.shareUrl;
+      codeProof = data.codeProof;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not start this crate.");
       setStage("idle");
@@ -755,6 +768,7 @@ export function UploadForm() {
       expiresAt: syncedExpiresAt,
       isPermanent: false,
       isAdmin: finalResults[0].result!.isAdmin,
+      codeProof,
     };
     setGroupResult(group);
     saveResults([
@@ -876,7 +890,7 @@ export function UploadForm() {
     const until = bannedUntil ? new Date(bannedUntil).toLocaleString() : null;
     return (
       <div className="text-center py-4">
-        <p className="font-display text-2xl text-[var(--crate-red)]">TEMPORARILY BLOCKED</p>
+        <p className="font-display text-2xl text-[var(--accent)]">TEMPORARILY BLOCKED</p>
         <p className="text-sm text-[var(--ink-soft)] mt-2">
           This connection has been temporarily banned for repeated abuse of upload limits.
           {until ? ` You can try again after ${until}.` : ""}
@@ -888,33 +902,28 @@ export function UploadForm() {
   if (stage === "choosing") {
     return (
       <div className="text-center py-2 flex flex-col gap-4">
-        <p className="font-display text-2xl text-[var(--crate-red)]">HOW TO SEND?</p>
+        <p className="font-display text-2xl text-[var(--ink)]">How should we send them?</p>
         <p className="text-sm text-[var(--ink-soft)]">{queue.length} files selected.</p>
         <div className="flex flex-col gap-2.5">
           <button
             onClick={() => proceedUpload("group")}
-            className="w-full rounded-md bg-[var(--crate-red)] text-white font-medium py-3 hover:bg-[var(--crate-red-deep)] transition-colors"
+            className="w-full rounded-md bg-[var(--accent)] text-white font-medium py-3 hover:bg-[var(--accent-hover)] transition-colors"
           >
-            One QR code, recipient picks files
+            One transfer · files stay separate
           </button>
           <button
             onClick={() => proceedUpload("zip")}
-            className="w-full rounded-md border border-[var(--crate-red)] text-[var(--crate-red)] font-medium py-3 hover:bg-[var(--crate-red)] hover:text-white transition-colors"
+            className="w-full rounded-md border border-[var(--accent)] text-[var(--accent)] font-medium py-3 hover:bg-[var(--accent)] hover:text-white transition-colors"
           >
-            One QR code, bundled as .zip
+            One transfer · bundle as ZIP
           </button>
           <button
             onClick={() => proceedUpload("separate")}
-            className="w-full rounded-md border border-[var(--crate-red)] text-[var(--crate-red)] font-medium py-3 hover:bg-[var(--crate-red)] hover:text-white transition-colors"
+            className="w-full rounded-md border border-[var(--accent)] text-[var(--accent)] font-medium py-3 hover:bg-[var(--accent)] hover:text-white transition-colors"
           >
-            Separate links ({queue.length} QR codes)
+            {queue.length} separate transfers
           </button>
         </div>
-        <p className="text-xs text-[var(--ink-soft)]">
-          &quot;Recipient picks files&quot; keeps files separate but under one link — no
-          extraction needed. Bundling as .zip compresses everything into one file instead — helps
-          for text, won&apos;t shrink photos or video much, and the recipient has to unzip it.
-        </p>
         <button onClick={() => setStage("idle")} className="text-xs text-[var(--ink-soft)] underline">
           Back
         </button>
@@ -925,7 +934,7 @@ export function UploadForm() {
   if (capacity?.status === "full" && stage === "idle") {
     return (
       <div className="text-center py-4">
-        <p className="font-display text-2xl text-[var(--crate-red)]">SERVER FULL</p>
+        <p className="font-display text-2xl text-[var(--accent)]">SERVER FULL</p>
         <p className="text-sm text-[var(--ink-soft)] mt-2">
           Crate Link is out of storage space right now. Files expire and get cleaned up
           automatically over time, freeing up room — please check back in a while.
@@ -937,9 +946,9 @@ export function UploadForm() {
   if (stage === "ready" && groupResult) {
     return (
       <div className="flex flex-col gap-4">
-        <p className="font-display text-2xl text-[var(--crate-red)] text-center">CRATE READY</p>
+        <p className="font-display text-2xl text-[var(--ink)]">Transfer ready</p>
         <GroupResultCard result={groupResult} />
-        {error && <p className="text-sm text-[var(--crate-red)] text-center">{error}</p>}
+        {error && <p className="text-sm text-[var(--accent)] text-center">{error}</p>}
         <button onClick={reset} className="text-xs text-[var(--ink-soft)] underline text-center mt-1">
           Send more files
         </button>
@@ -952,11 +961,11 @@ export function UploadForm() {
     const failed = queue.filter((q) => q.status === "error");
     return (
       <div className="flex flex-col gap-4">
-        <p className="font-display text-2xl text-[var(--crate-red)] text-center">
-          {done.length > 1 ? "PARCELS READY" : "PARCEL READY"}
+        <p className="font-display text-2xl text-[var(--ink)]">
+          {done.length > 1 ? "Transfers ready" : done.length === 1 ? "Transfer ready" : "Upload failed"}
         </p>
 
-        <div className="flex flex-col gap-3 max-h-[420px] overflow-y-auto pr-1">
+        <div className={`flex flex-col gap-3 ${done.length > 1 ? "max-h-[640px] overflow-y-auto pr-1" : ""}`}>
           {done.map((item) => (
             <ResultRow key={item.id} result={item.result!} />
           ))}
@@ -964,7 +973,7 @@ export function UploadForm() {
 
         {failed.length > 0 && (
           <div className="text-center">
-            <p className="text-sm text-[var(--crate-red)]">
+            <p className="text-sm text-[var(--accent)]">
               {failed.length} file{failed.length > 1 ? "s" : ""} failed to send:
             </p>
             {failed.map((item) => (
@@ -988,8 +997,8 @@ export function UploadForm() {
     <div className="flex flex-col gap-5">
       {showAdminModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-          <div className="glass-panel rounded-xl p-6 w-full max-w-xs text-center">
-            <p className="font-display text-xl text-[var(--crate-red)]">ADMIN CODE NEEDED</p>
+          <div className="surface rounded-xl p-6 w-full max-w-xs text-center">
+            <p className="font-display text-xl text-[var(--accent)]">ADMIN CODE NEEDED</p>
             <p className="text-xs text-[var(--ink-soft)] mt-2">
               An expiration over {Math.floor(MAX_EXPIRATION_MINUTES / (24 * 60))} days needs an admin code.
             </p>
@@ -1005,7 +1014,7 @@ export function UploadForm() {
             <div className="flex gap-2 mt-3">
               <button
                 onClick={() => setShowAdminModal(false)}
-                className="flex-1 rounded-md border border-[var(--line)] py-2 text-sm font-medium hover:border-[var(--crate-red)] transition-colors"
+                className="flex-1 rounded-md border border-[var(--line)] py-2 text-sm font-medium hover:border-[var(--accent)] transition-colors"
               >
                 Cancel upload
               </button>
@@ -1016,7 +1025,7 @@ export function UploadForm() {
                   setShowAdminModal(false);
                 }}
                 disabled={!modalCode.trim()}
-                className="flex-1 rounded-md bg-[var(--crate-red)] text-white py-2 text-sm font-medium hover:bg-[var(--crate-red-deep)] transition-colors disabled:opacity-40"
+                className="flex-1 rounded-md bg-[var(--accent)] text-white py-2 text-sm font-medium hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-40"
               >
                 Continue
               </button>
@@ -1041,13 +1050,13 @@ export function UploadForm() {
           queue.length > 0
             ? `rounded-lg border-2 border-dashed flex items-center justify-center gap-2 cursor-pointer transition-colors text-center px-4 py-3 ${
                 dragActive
-                  ? "border-[var(--crate-red)] bg-[var(--crate-red)]/5"
-                  : "border-[var(--ink)]/20 hover:border-[var(--crate-red)]/50"
+                  ? "border-[var(--accent)] bg-[var(--accent)]/5"
+                  : "border-[var(--ink)]/20 hover:border-[var(--accent)]/50"
               }`
             : `h-36 sm:h-40 rounded-xl border-2 border-dashed flex flex-col items-center justify-center cursor-pointer transition-colors text-center px-4 ${
                 dragActive
-                  ? "border-[var(--crate-red)] bg-[var(--crate-red)]/5"
-                  : "border-[var(--ink)]/25 hover:border-[var(--crate-red)]/50"
+                  ? "border-[var(--accent)] bg-[var(--accent)]/5"
+                  : "border-[var(--ink)]/25 hover:border-[var(--accent)]/50"
               }`
         }
       >
@@ -1062,7 +1071,7 @@ export function UploadForm() {
           }}
         />
         {queue.length > 0 ? (
-          <p className="text-sm font-medium text-[var(--crate-red)]">+ Add more files</p>
+          <p className="text-sm font-medium text-[var(--accent)]">+ Add more files</p>
         ) : (
           <>
             <p className="font-medium">Drop files here</p>
@@ -1080,9 +1089,9 @@ export function UploadForm() {
               key={item.id}
               className={`rounded-md border px-3 py-2 text-sm transition-colors ${
                 item.status === "done"
-                  ? "border-[var(--crate-red)]/40 bg-[var(--crate-red)]/5"
+                  ? "border-[var(--accent)]/40 bg-[var(--accent)]/5"
                   : item.status === "error"
-                    ? "border-[var(--crate-red)] bg-[var(--crate-red)]/10"
+                    ? "border-[var(--accent)] bg-[var(--accent)]/10"
                     : "border-[var(--line)] bg-white/80"
               }`}
             >
@@ -1099,7 +1108,7 @@ export function UploadForm() {
                     <button
                       onClick={() => removeFile(item.id)}
                       aria-label={`Remove ${item.file.name}`}
-                      className="text-[var(--ink-soft)] hover:text-[var(--crate-red)]"
+                      className="text-[var(--ink-soft)] hover:text-[var(--accent)]"
                     >
                       ×
                     </button>
@@ -1110,7 +1119,7 @@ export function UploadForm() {
                 <div className="mt-1.5">
                   <div className="h-1 rounded-full bg-[var(--line)] overflow-hidden">
                     <div
-                      className="h-full bg-[var(--crate-red)] transition-all"
+                      className="h-full bg-[var(--accent)] transition-all"
                       style={{ width: `${Math.round((item.progress ?? 0) * 100)}%` }}
                     />
                   </div>
@@ -1128,7 +1137,7 @@ export function UploadForm() {
         <div>
           <div className="h-1.5 rounded-full bg-[var(--line)] overflow-hidden">
             <div
-              className="h-full bg-[var(--crate-red)] transition-all"
+              className="h-full bg-[var(--accent)] transition-all"
               style={{ width: `${Math.round(zipProgress * 100)}%` }}
             />
           </div>
@@ -1146,7 +1155,7 @@ export function UploadForm() {
               <div className="w-full bg-[var(--line)]/40 border border-[var(--line)] rounded-md px-3 py-2 text-sm text-[var(--ink-soft)]">
                 10 minutes (fixed)
               </div>
-              <p className="text-xs text-[var(--crate-red)] mt-1.5">
+              <p className="text-xs text-[var(--accent)] mt-1.5">
                 We&apos;re low on storage space, so only the shortest expiration is available
                 right now. Check back later for longer durations.
               </p>
@@ -1190,7 +1199,7 @@ export function UploadForm() {
                     Up to {Math.floor(MAX_EXPIRATION_MINUTES / (24 * 60))} days without an admin code.
                   </p>
                   {customExpiresTooLong && (
-                    <p className="text-xs text-[var(--crate-red)] mt-1">
+                    <p className="text-xs text-[var(--accent)] mt-1">
                       Exceeds the standard {Math.floor(MAX_EXPIRATION_MINUTES / (24 * 60))}-day limit
                       — an admin code will be required to ship this.
                     </p>
@@ -1257,20 +1266,20 @@ export function UploadForm() {
         </div>
       </div>
 
-      {error && <p className="text-sm text-[var(--crate-red)] text-center">{error}</p>}
+      {error && <p className="text-sm text-[var(--danger)] text-center" role="alert">{error}</p>}
 
       <button
         onClick={handleUpload}
         disabled={queue.length === 0 || uploading}
-        className="w-full rounded-md bg-[var(--crate-red)] text-white font-medium py-3 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[var(--crate-red-deep)] transition-colors"
+        className="w-full rounded-md bg-[var(--accent)] text-white font-medium py-3 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[var(--accent-hover)] transition-colors"
       >
         {uploading
           ? zipProgress !== null
             ? "Compressing…"
-            : "Shipping…"
+            : "Uploading…"
           : queue.length > 1
-            ? `Ship ${queue.length} files`
-            : "Ship it"}
+            ? `Send ${queue.length} files`
+            : "Send file"}
       </button>
     </div>
   );

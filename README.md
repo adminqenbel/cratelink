@@ -2,6 +2,8 @@
 
 Crate Link shares files through expiring links and QR codes. A batch can produce individual links, a single downloadable ZIP, or a crate with separately downloadable files.
 
+After uploading, choose **Share with a code** for a device that cannot scan a QR. A four-character code lasts up to 10 minutes. A six-character code lasts up to 24 hours. Both stop when the original transfer expires. The recipient enters the code under **Receive** on any app hostname. A code opens the transfer once, and the opened transfer shares the original download limit.
+
 ## Production architecture
 
 Cloudflare Workers runs the Next.js App Router via OpenNext. Supabase Postgres holds upload metadata, and a private Supabase Storage bucket holds the file bytes. Transfers go directly between the browser and Supabase via signed URLs. Pending uploads reserve up to the bucket's 50 MB file ceiling, and confirmation verifies the actual size before activating the link. A download request consumes its slot atomically before issuing a short-lived attachment URL.
@@ -26,7 +28,7 @@ Use Node.js 24. Run `npm ci`, copy `.env.example` to `.env.local`, and configure
 
 1. Publish the reviewed branch to `adminqenbel/cratelink` and use `main` as the Cloudflare Workers Builds production branch. Give Cloudflare's GitHub app access to this repository when linking the Worker. Its build command is `npm run cf:build` and its deploy command is `npm run cf:deploy`. The same commands can run locally after `npx wrangler login`.
 2. Apply the Supabase migrations and verify that the `droplink` bucket is private with the restrictions described above.
-3. Set `SUPABASE_SERVICE_ROLE_KEY` to the new project's server-only key and generate a 32-byte `CRON_SECRET`. Set `ADMIN_TOTP_SECRET` only if the operator needs admin actions. Store these as encrypted Worker secrets. [Workers secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
+3. Set `SUPABASE_SERVICE_ROLE_KEY` to the new project's server-only key and generate separate 32-byte values for `CRON_SECRET` and `SHARE_CODE_SECRET`. Set `ADMIN_TOTP_SECRET` only if the operator needs admin actions. Store these as encrypted Worker secrets. [Workers secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
 4. Build with `npm run cf:build`, then deploy with `npm run cf:deploy`. These scripts strip embedded dotenv values from OpenNext's generated Worker. Wrangler attaches the three custom domains and a ten-minute cleanup trigger. Check the Cloudflare dashboard for active TLS on all three domains. The configuration disables public `workers.dev` and version preview URLs.
 5. Upload a disposable file with a one-download limit on each hostname and open its share URL on another hostname. Verify the attachment bytes, the one-download limit, and the denial of unsigned access to the object.
 

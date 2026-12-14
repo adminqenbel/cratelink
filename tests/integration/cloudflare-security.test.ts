@@ -10,12 +10,14 @@ describe.skipIf(!hasEnv)("Crate Link production schema (live Supabase)", () => {
   const files: string[] = [];
   const groups: string[] = [];
   const keys: string[] = [];
+  const codeShares: string[] = [];
 
   afterAll(async () => {
     const admin = getSupabaseAdmin();
     if (files.length) await admin.from("files").delete().in("id", files);
     if (groups.length) await admin.from("upload_groups").delete().in("token_hash", groups);
     if (keys.length) await admin.from("request_limits").delete().in("key", keys);
+    if (codeShares.length) await admin.from("share_codes").delete().in("token_hash", codeShares);
   });
 
   async function reserve(tokenHash: string, uploadHash: string | null, size = 4, quota = 900_000_000, reservedBytes?: number) {
@@ -85,6 +87,75 @@ describe.skipIf(!hasEnv)("Crate Link production schema (live Supabase)", () => {
       const anon = createClient(process.env.SUPABASE_URL!, anonKey);
       expect((await anon.rpc("take_request_limit", parameters)).error).not.toBeNull();
       expect((await anon.from("upload_groups").select("*")).error).not.toBeNull();
+      expect((await anon.from("share_codes").select("*")).error).not.toBeNull();
+    }
+  });
+
+  it("expires old codes, redeems a replacement once, and uses the original download limit", async () => {
+    const admin = getSupabaseAdmin();
+    const tokenHash = hashToken(generatePublicToken());
+    codeShares.push(tokenHash);
+    const { data: fileId, error } = await reserve(tokenHash, null);
+    expect(error).toBeNull();
+    const expiresAt = new Date(Date.now() + 180_000).toISOString();
+    expect((await admin.from("files").update({ status: "active", expires_at: expiresAt }).eq("id", fileId)).error).toBeNull();
+    const [firstCode, newCode, firstReceipt, secondReceipt] = Array.from({ length: 4 }, () => hashToken(generatePublicToken()));
+    const ipKey = `fixture-${generatePublicToken()}`;
+    keys.push(`code-redeem:${ipKey}`);
+    const issue = (hash: string, length: number) => admin.rpc("issue_share_code", {
+      p_token_hash: tokenHash, p_code_hash: hash, p_length: length,
+    });
+    const redeem = (hash: string, receipt: string) => admin.rpc("redeem_share_code", {
+      p_code_hash: hash, p_receipt_hash: receipt, p_ip: ipKey, p_short: false,
+    }).single<{ redeemed: boolean; retry_after: number }>();
+    const first = await issue(firstCode, 4);
+    expect(first.error).toBeNull();
+    expect(Date.parse(first.data)).toBe(Date.parse(expiresAt));
+    expect((await issue(newCode, 6)).error).toBeNull();
+    expect((await redeem(firstCode, firstReceipt)).data).toEqual({ redeemed: false, retry_after: 0 });
+    const results = await Promise.all([redeem(newCode, firstReceipt), redeem(newCode, secondReceipt)]);
+    expect(results.every((result) => result.error === null)).toBe(true);
+    expect(results.map((result) => result.data?.redeemed).sort()).toEqual([false, true]);
+    const receipt = results[0].data?.redeemed ? firstReceipt : secondReceipt;
+    const { data: access } = await admin.from("share_codes").select("token_hash").eq("receipt_hash", receipt).single();
+    expect(access?.token_hash).toBe(tokenHash);
+    expect((await consumeDownloadById(tokenHash, fileId, receipt))?.download_count).toBe(1);
+    expect(await consumeDownloadById(tokenHash, fileId)).toBeNull();
+  });
+
+  it("caps long codes at 24 hours and refuses expired receipts without spending a download", async () => {
+    const admin = getSupabaseAdmin();
+    const tokenHash = hashToken(generatePublicToken());
+    codeShares.push(tokenHash);
+    const { data: fileId, error } = await reserve(tokenHash, null);
+    expect(error).toBeNull();
+    expect((await admin.from("files").update({ status: "active", is_permanent: true }).eq("id", fileId)).error).toBeNull();
+    const code = hashToken(generatePublicToken());
+    const receipt = hashToken(generatePublicToken());
+    const issued = await admin.rpc("issue_share_code", { p_token_hash: tokenHash, p_code_hash: code, p_length: 6 });
+    expect(issued.error).toBeNull();
+    // The window is set by the database clock, not the local test host's clock.
+    expect(Math.abs(Date.parse(issued.data) - Date.now() - 24 * 60 * 60_000)).toBeLessThan(10_000);
+    const oldTime = new Date(Date.now() - 60_000).toISOString();
+    expect((await admin.from("share_codes").update({ receipt_hash: receipt, expires_at: oldTime }).eq("code_hash", code)).error)
+      .toBeNull();
+    expect(await consumeDownloadById(tokenHash, fileId, receipt)).toBeNull();
+    expect((await consumeDownloadById(tokenHash, fileId))?.download_count).toBe(1);
+  });
+
+  it("limits repeated redemption guesses on the same connection", async () => {
+    const admin = getSupabaseAdmin();
+    const ipKey = `fixture-${generatePublicToken()}`;
+    keys.push(`code-redeem:${ipKey}`);
+    for (let attempt = 0; attempt < 9; attempt++) {
+      const { data, error } = await admin.rpc("redeem_share_code", {
+        p_code_hash: hashToken(generatePublicToken()), p_receipt_hash: hashToken(generatePublicToken()),
+        p_ip: ipKey, p_short: false,
+      }).single<{ redeemed: boolean; retry_after: number }>();
+      expect(error).toBeNull();
+      expect(data?.redeemed).toBe(false);
+      if (attempt < 8) expect(data?.retry_after).toBe(0);
+      else expect(data?.retry_after).toBeGreaterThan(0);
     }
   });
 });

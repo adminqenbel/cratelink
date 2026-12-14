@@ -21,7 +21,7 @@ export default function GlobalError({
       </p>
       <button
         onClick={reset}
-        className="mt-6 rounded-md bg-[var(--crate-red)] text-white font-medium px-6 py-2.5 text-sm hover:bg-[var(--crate-red-deep)] transition-colors"
+        className="mt-6 rounded-md bg-[var(--accent)] text-white font-medium px-6 py-2.5 text-sm hover:bg-[var(--accent-hover)] transition-colors"
       >
         Try again
       </button>

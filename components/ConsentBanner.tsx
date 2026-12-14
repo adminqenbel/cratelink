@@ -33,13 +33,13 @@ export function ConsentBanner() {
         <div className="flex gap-2 shrink-0">
           <button
             onClick={() => choose("declined")}
-            className="rounded-md border border-[var(--line)] px-3 py-1.5 text-xs font-medium hover:border-[var(--crate-red)] transition-colors"
+            className="rounded-md border border-[var(--line)] px-3 py-1.5 text-xs font-medium hover:border-[var(--accent)] transition-colors"
           >
             No thanks
           </button>
           <button
             onClick={() => choose("accepted")}
-            className="rounded-md bg-[var(--crate-red)] text-white px-3 py-1.5 text-xs font-medium hover:bg-[var(--crate-red-deep)] transition-colors"
+            className="rounded-md bg-[var(--accent)] text-white px-3 py-1.5 text-xs font-medium hover:bg-[var(--accent-hover)] transition-colors"
           >
             Allow
           </button>

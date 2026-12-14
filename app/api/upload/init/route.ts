@@ -9,6 +9,7 @@ import { getCapacity } from "@/lib/capacity";
 import { serverEnv } from "@/lib/env";
 import { readUploadRequest, requestLimit } from "@/lib/request";
 import { signUpload } from "@/lib/storage";
+import { mintCodeProof } from "@/lib/share-codes";
 import {
   ADMIN_UPLOAD_SAFETY_MARGIN_BYTES,
   MAX_DOWNLOADS_LIMIT,
@@ -239,6 +240,7 @@ export async function POST(req: NextRequest) {
     uploadId,
     upload,
     publicToken,
+    codeProof: groupUploadHash ? undefined : mintCodeProof(publicToken),
     shareUrl: `${serverEnv.siteUrl}/f/${publicToken}`,
     isAdmin,
   });
