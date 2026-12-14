@@ -29,7 +29,7 @@ export async function signUpload(path: string, size: number, filename: string): 
   if (!isR2Path(path)) {
     const { data, error } = await supabaseBucket().createSignedUploadUrl(path);
     if (error) throw error;
-    return { url: data.signedUrl, backend: "supabase", anonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY };
+    return { url: data.signedUrl, backend: "supabase", anonKey: serverEnv.legacyStorageAnonKey };
   }
 
   const { client, url } = r2Object(path);

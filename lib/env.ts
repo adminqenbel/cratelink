@@ -15,6 +15,11 @@ export const serverEnv = {
   get supabaseServiceRoleKey() {
     return required("SUPABASE_SERVICE_ROLE_KEY");
   },
+  get legacyStorageAnonKey() {
+    // Read the legacy public-prefixed variable at runtime so Next does not inline it into Workers builds.
+    return process.env.SUPABASE_STORAGE_ANON_KEY
+      || (Reflect.get(process.env, "NEXT_PUBLIC_SUPABASE_ANON_KEY") as string | undefined);
+  },
   get cronSecret() {
     return process.env.CRON_SECRET;
   },
