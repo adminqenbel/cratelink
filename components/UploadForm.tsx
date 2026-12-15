@@ -19,7 +19,7 @@ import { hasConsent } from "@/lib/consent";
 import { zipFiles } from "@/lib/zip";
 import { addToHistory } from "@/lib/history";
 import { uploadFileWithProgress } from "@/lib/uploadWithProgress";
-import { isSupportedFilename, SUPPORTED_FILE_ACCEPT, UNSUPPORTED_FILE_MESSAGE } from "@/lib/file-formats";
+import { isSupportedFilename, SUPPORTED_FILE_ACCEPT, SUPPORTED_FILE_EXTENSIONS, UNSUPPORTED_FILE_MESSAGE } from "@/lib/file-formats";
 import { matchesFileFormat } from "@/lib/file-preflight";
 import type { UploadTarget } from "@/lib/types";
 import { CountdownTimer } from "./CountdownTimer";
@@ -793,6 +793,7 @@ export function UploadForm() {
       <button
         type="button"
         disabled={checkingSelection}
+        aria-describedby="upload-file-requirements"
         onClick={() => fileInputRef.current?.click()}
         onDragOver={(event) => { event.preventDefault(); setDragActive(true); }}
         onDragLeave={() => setDragActive(false)}
@@ -804,9 +805,8 @@ export function UploadForm() {
         className={`rounded-xl border-2 border-dashed px-4 py-3 text-center transition-colors ${queue.length ? "" : "min-h-32"} ${dragActive ? "border-[var(--accent)] bg-[var(--accent)]/5" : "border-[var(--ink)]/25 hover:border-[var(--accent)]"}`}
       >
         <span className="block text-sm font-semibold">{checkingSelection ? "Checking file formats…" : queue.length ? "Add more files" : "Choose files"}</span>
-        <span className="block text-xs text-[var(--ink-soft)]">Or drop files here · up to {MAX_FILES_PER_BATCH} files · {MAX_FILE_SIZE_BYTES / 1_000_000} MB each</span>
+        <span className="block text-xs text-[var(--ink-soft)]">Or drop files here · up to {MAX_FILES_PER_BATCH} files</span>
       </button>
-      <p className="text-xs text-[var(--ink-soft)]">File Link checks file formats before sharing.</p>
 
       {queue.length > 0 && (
         <ul className="flex max-h-48 flex-col gap-2 overflow-y-auto">
@@ -825,7 +825,7 @@ export function UploadForm() {
           Share as
           <select value={mode} onChange={(event) => setMode(event.target.value as UploadMode)} className="w-full rounded-md border border-[var(--line)] bg-white px-3 py-2">
             <option value="group">One link · download files individually</option>
-            <option value="zip">One link · download a ZIP (50 MB max)</option>
+            <option value="zip">One link · download a ZIP ({MAX_FILE_SIZE_BYTES / 1_000_000} MB max)</option>
             <option value="separate">Separate link for each file</option>
           </select>
         </label>
@@ -897,8 +897,16 @@ export function UploadForm() {
 
       {capacity?.status === "full" && <p className="text-sm text-[var(--danger)]">Storage is full. Add an admin code or try again when space frees up.</p>}
       {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
+      <div id="upload-file-requirements" className="grid gap-1 rounded-lg border border-[var(--line)] bg-[var(--ground)] px-3 py-2.5 text-xs">
+        <p className="flex flex-wrap justify-between gap-x-4 gap-y-1 font-semibold">
+          <span>Supported formats</span>
+          <span>{MAX_FILE_SIZE_BYTES / 1_000_000} MB per file</span>
+        </p>
+        <p className="leading-relaxed text-[var(--ink-soft)]">{SUPPORTED_FILE_EXTENSIONS.join(", ")}</p>
+      </div>
       <button
         type="submit"
+        aria-describedby="upload-file-requirements"
         disabled={checkingSelection || queue.length === 0 || (capacity?.status === "full" && !useAdmin)}
         className="w-full rounded-md bg-[var(--accent)] py-3 font-medium text-white transition-colors hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-40"
       >

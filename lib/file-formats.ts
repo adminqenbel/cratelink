@@ -2,7 +2,8 @@ import formats from "./file-formats.json";
 
 const extensions = Object.keys(formats);
 
-export const SUPPORTED_FILE_ACCEPT = extensions.map((extension) => `.${extension}`).join(",");
+export const SUPPORTED_FILE_EXTENSIONS = extensions.map((extension) => `.${extension}`);
+export const SUPPORTED_FILE_ACCEPT = SUPPORTED_FILE_EXTENSIONS.join(",");
 export const UNSUPPORTED_FILE_MESSAGE = "Choose a supported document, image, audio or video file, or a ZIP archive.";
 
 export function supportedFileFormat(filename: string): string[] | undefined {
