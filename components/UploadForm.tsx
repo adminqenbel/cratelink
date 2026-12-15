@@ -165,6 +165,8 @@ function KeepPermanentlyControl({
         <input
           type="text"
           inputMode="numeric"
+          autoComplete="one-time-code"
+          aria-label="Authenticator code"
           placeholder="Admin code"
           value={code}
           onChange={(e) => setCode(e.target.value)}
@@ -553,7 +555,8 @@ export function UploadForm() {
     item: QueueItem,
     expiresMinutes: number,
     maxDownloads: number | null,
-    group?: { groupToken: string; groupUploadKey: string }
+    group?: { groupToken: string; groupUploadKey: string },
+    suppliedAdminCode = adminCode
   ): Promise<QueueItem> {
     try {
       const initRes = await fetch("/api/upload/init", {
@@ -565,7 +568,7 @@ export function UploadForm() {
           sizeBytes: item.file.size,
           expiresMinutes,
           maxDownloads,
-          adminCode: adminCode.trim() || undefined,
+          adminCode: suppliedAdminCode.trim() || undefined,
           ...group,
         }),
       });
@@ -784,7 +787,7 @@ export function UploadForm() {
     setStage("ready");
   }
 
-  async function proceedUpload(mode: "zip" | "separate" | "group") {
+  async function proceedUpload(mode: "zip" | "separate" | "group", suppliedAdminCode = adminCode) {
     const resolvedExpires = resolveExpiresMinutes();
     const resolvedDownloads = resolveMaxDownloads();
     if (resolvedExpires === null || resolvedDownloads === undefined) {
@@ -819,7 +822,7 @@ export function UploadForm() {
       while (cursor < pending.length && !hitBan) {
         const idx = cursor++;
         try {
-          const done = await uploadOne(pending[idx], expiresMinutes, maxDownloads);
+          const done = await uploadOne(pending[idx], expiresMinutes, maxDownloads, undefined, suppliedAdminCode);
           results[idx] = done;
           setQueue((prev) => prev.map((q) => (q.id === done.id ? done : q)));
         } catch (err) {
@@ -841,7 +844,7 @@ export function UploadForm() {
     setStage("ready");
   }
 
-  function handleUpload() {
+  function handleUpload(suppliedAdminCode = adminCode) {
     if (queue.length === 0) return;
     if (resolveExpiresMinutes() === null) {
       setError("Enter a valid custom expiration.");
@@ -853,7 +856,7 @@ export function UploadForm() {
     }
     setError(null);
 
-    if (needsAdminCode() && !adminCode.trim()) {
+    if (needsAdminCode() && !suppliedAdminCode.trim()) {
       setModalCode("");
       setShowAdminModal(true);
       return;
@@ -864,7 +867,7 @@ export function UploadForm() {
       return;
     }
 
-    proceedUpload("separate");
+    proceedUpload("separate", suppliedAdminCode);
   }
 
   function reset() {
@@ -1005,6 +1008,8 @@ export function UploadForm() {
             <input
               type="text"
               inputMode="numeric"
+              autoComplete="one-time-code"
+              aria-label="Authenticator code"
               autoFocus
               placeholder="6-digit code"
               value={modalCode}
@@ -1023,8 +1028,9 @@ export function UploadForm() {
                   setAdminCode(modalCode);
                   setShowAdminField(true);
                   setShowAdminModal(false);
+                  handleUpload(modalCode);
                 }}
-                disabled={!modalCode.trim()}
+                disabled={!/^\d{6}$/.test(modalCode.replace(/\s/g, ""))}
                 className="flex-1 rounded-md bg-[var(--accent)] text-white py-2 text-sm font-medium hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-40"
               >
                 Continue
@@ -1245,6 +1251,8 @@ export function UploadForm() {
               <input
                 type="text"
                 inputMode="numeric"
+                autoComplete="one-time-code"
+                aria-label="Authenticator code"
                 placeholder="6-digit code"
                 value={adminCode}
                 onChange={(e) => setAdminCode(e.target.value)}
@@ -1269,7 +1277,7 @@ export function UploadForm() {
       {error && <p className="text-sm text-[var(--danger)] text-center" role="alert">{error}</p>}
 
       <button
-        onClick={handleUpload}
+        onClick={() => handleUpload()}
         disabled={queue.length === 0 || uploading}
         className="w-full rounded-md bg-[var(--accent)] text-white font-medium py-3 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[var(--accent-hover)] transition-colors"
       >

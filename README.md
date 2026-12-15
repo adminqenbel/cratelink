@@ -32,6 +32,8 @@ Use Node.js 24. Run `npm ci`, copy `.env.example` to `.env.local`, and configure
 4. Build with `npm run cf:build`, then deploy with `npm run cf:deploy`. These scripts strip embedded dotenv values from OpenNext's generated Worker. Wrangler attaches the three custom domains and a ten-minute cleanup trigger. Check the Cloudflare dashboard for active TLS on all three domains. The configuration disables public `workers.dev` and version preview URLs.
 5. Upload a disposable file with a one-download limit on each hostname and open its share URL on another hostname. Verify the attachment bytes, the one-download limit, and the denial of unsigned access to the object.
 
+To restore an existing admin authenticator on a replacement Worker, set its encrypted `ADMIN_TOTP_SECRET` to the same Base32 enrollment key. The existing authenticator entry uses six-digit codes on 30-second steps. Update both sides only when intentionally rotating the key.
+
 The app has a 900 MB storage budget and a 50 MB per-file cap. A signed upload URL lasts two hours. Deletion waits three hours after reservation so an upload URL cannot recreate a cleaned-up object. A download URL expires after 60 seconds and can be reused within that window. The cleanup job protects recently issued downloads and claims rows before removing objects.
 
 See [the security review](security_best_practices_report.md) and [the original architecture notes](ARCHITECTURE.md).

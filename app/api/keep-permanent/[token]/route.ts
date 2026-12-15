@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { hashToken } from "@/lib/token";
+import { hashToken, PUBLIC_TOKEN_PATTERN } from "@/lib/token";
 import { promoteToPermanent } from "@/lib/queries";
 import { checkBan, recordStrike } from "@/lib/abuse";
 import { verifyTotp } from "@/lib/totp";
@@ -27,18 +27,11 @@ import { readUploadRequest, requestLimit } from "@/lib/request";
  */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  if (!token || token.length > 200) {
+  if (!PUBLIC_TOKEN_PATTERN.test(token)) {
     return NextResponse.json({ error: "Link not found." }, { status: 404 });
   }
 
   const ip = clientIpFrom(req.headers);
-  const ban = await checkBan(ip);
-  if (ban.banned) {
-    return NextResponse.json(
-      { error: "This IP has been temporarily banned for repeated abuse.", bannedUntil: ban.bannedUntil },
-      { status: 403 }
-    );
-  }
 
   let body: Record<string, unknown>;
   try {
@@ -46,19 +39,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   } catch {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
+  const secret = serverEnv.adminTotpSecret;
+  if (!secret) return NextResponse.json({ error: "Admin access is not configured." }, { status: 503 });
+
   const limited = await requestLimit(req, "admin-code", 60, 600);
   if (limited) return limited;
+
   const { adminCode } = body;
-
-  const secret = serverEnv.adminTotpSecret;
-  const isAdmin =
-    typeof adminCode === "string" && adminCode.trim().length > 0 && !!secret && verifyTotp(secret, adminCode);
-
-  if (!isAdmin) {
-    const strike = await recordStrike(ip);
-    if (strike.banned) {
+  if (typeof adminCode !== "string" || !verifyTotp(secret, adminCode)) {
+    const existing = await checkBan(ip);
+    const ban = existing.banned ? existing : await recordStrike(ip);
+    if (ban.banned) {
       return NextResponse.json(
-        { error: "This IP has been temporarily banned for repeated abuse.", bannedUntil: strike.bannedUntil },
+        { error: "This IP has been temporarily banned for repeated abuse.", bannedUntil: ban.bannedUntil },
         { status: 403 }
       );
     }

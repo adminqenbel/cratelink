@@ -16,6 +16,7 @@ describe("verifyTotp — RFC 6238 test vector", () => {
     vi.useFakeTimers();
     vi.setSystemTime(59 * 1000);
     expect(verifyTotp(RFC_SECRET_BASE32, "287082")).toBe(true);
+    expect(verifyTotp(RFC_SECRET_BASE32, "287 082")).toBe(true);
     vi.useRealTimers();
   });
 

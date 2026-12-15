@@ -31,10 +31,11 @@ export async function POST(req: NextRequest) {
 
   let isAdmin = false;
   if (typeof adminCode === "string" && adminCode.trim().length > 0) {
+    const secret = serverEnv.adminTotpSecret;
+    if (!secret) return NextResponse.json({ error: "Admin access is not configured." }, { status: 503 });
     const adminLimited = await requestLimit(req, "admin-code", 60, 600);
     if (adminLimited) return adminLimited;
-    const secret = serverEnv.adminTotpSecret;
-    isAdmin = !!secret && verifyTotp(secret, adminCode);
+    isAdmin = verifyTotp(secret, adminCode);
     if (!isAdmin) {
       const strike = await recordStrike(ip);
       if (strike.banned) {

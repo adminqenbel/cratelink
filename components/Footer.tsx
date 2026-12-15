@@ -4,24 +4,25 @@ export function Footer() {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="border-t border-[var(--line)] mt-auto">
-      <div className="max-w-md mx-auto px-6 py-6 text-center">
-        <p className="text-xs text-[var(--ink-soft)] leading-relaxed">
-          Files are shared entirely at the sender&apos;s and recipient&apos;s own risk. File
-          Link does not review, endorse, or guarantee the availability of anything uploaded, and
-          is not liable for its content or use.
-        </p>
-        <p className="mt-3 text-xs text-[var(--ink-soft)] flex items-center justify-center gap-3">
-          <Link href="/terms" className="underline hover:text-[var(--accent)]">
-            Terms
-          </Link>
-          <Link href="/privacy" className="underline hover:text-[var(--accent)]">
-            Privacy
-          </Link>
-        </p>
-        <p className="mt-2 text-xs text-[var(--ink-soft)]">
-          © {year} Hemapriyan RK. All rights reserved.
-        </p>
+    <footer className="mt-auto border-t border-[var(--line)] pb-20 sm:pb-12">
+      <div className="mx-auto grid max-w-[1168px] gap-6 px-[clamp(20px,5vw,56px)] py-7 sm:grid-cols-[1fr_auto] sm:items-start">
+        <div className="max-w-sm">
+          <p className="text-sm font-semibold">File Link by Qenbel</p>
+          <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-soft)]">
+            Senders and recipients are responsible for the files they share and download. File Link does not review uploaded files.
+          </p>
+          <p className="mt-3 text-xs text-[var(--ink-soft)]">© {year} Hemapriyan RK. All rights reserved.</p>
+        </div>
+        <div>
+          <nav aria-label="Support" className="flex flex-wrap gap-x-4 gap-y-2 text-xs font-medium">
+            <a href="https://qenbel.site/#contact" className="text-[var(--accent)] hover:underline">Qenbel support</a>
+            <a href="mailto:admin.qenbel@gmail.com?subject=File%20Link%20support" className="text-[var(--accent)] hover:underline">Email Qenbel</a>
+          </nav>
+          <nav aria-label="Legal" className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-[var(--ink-soft)]">
+            <Link href="/terms" className="hover:text-[var(--accent)] hover:underline">Terms</Link>
+            <Link href="/privacy" className="hover:text-[var(--accent)] hover:underline">Privacy</Link>
+          </nav>
+        </div>
       </div>
     </footer>
   );

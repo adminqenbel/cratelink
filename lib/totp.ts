@@ -7,11 +7,8 @@ import { createHmac, timingSafeEqual } from "crypto";
  * small, well-specified algorithm and pulling in a library for it isn't
  * worth the extra supply-chain surface for a single admin code.
  *
- * This exists so raising upload limits (bigger files, longer expiration)
- * requires a fresh 6-digit code from an authenticator app rather than a
- * static shared password — the code is worthless to anyone who doesn't
- * have the authenticator app set up with ADMIN_TOTP_SECRET, and it rotates
- * every 30 seconds even for anyone who glimpses one in transit.
+ * Longer expiration and permanent transfers require a 6-digit code from
+ * the authenticator enrolled with ADMIN_TOTP_SECRET, rotating every 30 seconds.
  */
 
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -73,7 +70,7 @@ function generateTotpAt(secretBase32: string, counter: number): string {
  * server and the authenticator app.
  */
 export function verifyTotp(secretBase32: string, token: string): boolean {
-  const cleanToken = (token || "").trim();
+  const cleanToken = token.replace(/\s/g, "");
   if (!/^\d{6}$/.test(cleanToken)) return false;
 
   const counter = Math.floor(Date.now() / 1000 / STEP_SECONDS);
