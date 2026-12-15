@@ -10,6 +10,7 @@ import { serverEnv } from "@/lib/env";
 import { readUploadRequest, requestLimit } from "@/lib/request";
 import { signUpload } from "@/lib/storage";
 import { mintCodeProof } from "@/lib/share-codes";
+import { adminUploadPath } from "@/lib/admin-upload";
 import {
   ADMIN_UPLOAD_SAFETY_MARGIN_BYTES,
   MAX_DOWNLOADS_LIMIT,
@@ -48,7 +49,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  const { filename, mimeType, sizeBytes, expiresMinutes, maxDownloads, adminCode, groupToken, groupUploadKey } = body;
+  const { filename, mimeType, sizeBytes, expiresMinutes, maxDownloads, adminCode, adminGrant, groupToken, groupUploadKey } = body;
   const limited = await requestLimit(req, "upload-init", 120, 600);
   if (limited) return limited;
 
@@ -58,8 +59,12 @@ export async function POST(req: NextRequest) {
   // guardrails meant for anonymous traffic (Terms of Service §10). A wrong
   // code still costs a strike, same as before; brute-forcing a 6-digit
   // rotating code is exactly what this system exists to deter.
-  let isAdmin = false;
-  if (typeof adminCode === "string" && adminCode.trim().length > 0) {
+  const authorizedPath = adminGrant === undefined ? null : adminUploadPath(req, body);
+  if (adminGrant !== undefined && !authorizedPath) {
+    return NextResponse.json({ error: "This admin authorization is no longer valid. Retry with a fresh code." }, { status: 403 });
+  }
+  let isAdmin = authorizedPath !== null;
+  if (!isAdmin && typeof adminCode === "string" && adminCode.trim().length > 0) {
     const secret = serverEnv.adminTotpSecret;
     if (!secret) return NextResponse.json({ error: "Admin access is not configured." }, { status: 503 });
     const adminLimited = await requestLimit(req, "admin-code", 60, 600);
@@ -187,8 +192,7 @@ export async function POST(req: NextRequest) {
   const safeFilename = sanitizeFilename(typeof filename === "string" ? filename : "");
   const safeMimeType = sanitizeMimeType(typeof mimeType === "string" ? mimeType : "");
 
-  const storageKey = generateStorageKey();
-  const storagePath = `temp/${datePathPrefix()}/${storageKey}`;
+  const storagePath = authorizedPath ?? `temp/${datePathPrefix()}/${generateStorageKey()}`;
 
   const admin = getSupabaseAdmin();
 
@@ -215,6 +219,9 @@ export async function POST(req: NextRequest) {
   });
 
   if (insertError || !uploadId) {
+    if (authorizedPath && insertError?.code === "23505") {
+      return NextResponse.json({ error: "This file was already started. Retry it with a fresh code if needed." }, { status: 409 });
+    }
     if (insertError?.message === "group_closed") {
       return NextResponse.json({ error: "This crate cannot accept more files." }, { status: 409 });
     }

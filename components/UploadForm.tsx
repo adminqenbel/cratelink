@@ -24,7 +24,7 @@ import { CountdownTimer } from "./CountdownTimer";
 import { StatsToggle } from "./StatsToggle";
 import { ShareCodeControl } from "./ShareCodeControl";
 
-type Stage = "idle" | "uploading" | "ready" | "banned";
+type Stage = "idle" | "authorizing" | "uploading" | "ready" | "banned";
 type UploadMode = "group" | "zip" | "separate";
 const CUSTOM = "custom" as const;
 const CONCURRENCY = 3;
@@ -58,6 +58,11 @@ interface UploadGroup {
   groupUploadKey: string;
   shareUrl: string;
   codeProof?: string;
+}
+
+interface AdminAuthorization {
+  adminGrant: string;
+  group: UploadGroup | null;
 }
 
 interface UploadInit {
@@ -124,6 +129,10 @@ function formatBytes(bytes: number): string {
   return `${value.toFixed(1)} ${units[unitIndex]}`;
 }
 
+function normalizeAuthenticatorCode(code: string): string {
+  return code.replace(/\s/g, "");
+}
+
 function QueueStatusIcon({ item }: { item: QueueItem }) {
   if (item.status === "done") {
     return (
@@ -168,13 +177,16 @@ function KeepPermanentlyControl({
   const [error, setError] = useState<string | null>(null);
 
   async function confirm() {
+    const adminCode = normalizeAuthenticatorCode(code);
+    if (busy || !/^\d{6}$/.test(adminCode)) return;
     setBusy(true);
+    setCode("");
     setError(null);
     try {
       const res = await fetch(`/api/keep-permanent/${publicToken}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ adminCode: code.trim() }),
+        body: JSON.stringify({ adminCode }),
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
@@ -201,28 +213,34 @@ function KeepPermanentlyControl({
   }
 
   return (
-    <div className="flex flex-col gap-1.5 w-full">
+    <form className="flex flex-col gap-1.5 w-full" onSubmit={(event) => { event.preventDefault(); void confirm(); }}>
+      <p className="text-xs text-[var(--ink-soft)]">Enter a current authenticator code to keep this transfer permanently.</p>
       <div className="flex gap-2">
         <input
           type="text"
           inputMode="numeric"
           autoComplete="one-time-code"
           aria-label="Authenticator code"
-          placeholder="Admin code"
+          placeholder="6-digit code"
           value={code}
+          disabled={busy}
+          autoFocus
           onChange={(e) => setCode(e.target.value)}
           className="flex-1 bg-white border border-[var(--line)] rounded-md px-2.5 py-1.5 text-xs font-data"
         />
         <button
-          onClick={confirm}
-          disabled={busy}
+          type="submit"
+          disabled={busy || !/^\d{6}$/.test(normalizeAuthenticatorCode(code))}
           className="rounded-md bg-[var(--accent)] text-white px-3 py-1.5 text-xs font-medium hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-50"
         >
-          {busy ? "…" : "Confirm"}
+          {busy ? "Verifying…" : "Confirm"}
         </button>
         <button
+          type="button"
+          disabled={busy}
           onClick={() => {
             setOpen(false);
+            setCode("");
             setError(null);
           }}
           className="text-xs text-[var(--ink-soft)] underline"
@@ -230,8 +248,8 @@ function KeepPermanentlyControl({
           Cancel
         </button>
       </div>
-      {error && <p className="text-xs text-[var(--accent)]">{error}</p>}
-    </div>
+      {error && <p role="alert" className="text-xs text-[var(--danger)]">{error}</p>}
+    </form>
   );
 }
 
@@ -375,6 +393,7 @@ export function UploadForm() {
   const [customDownloads, setCustomDownloads] = useState<number>(20);
   const [showAdminField, setShowAdminField] = useState(false);
   const [adminCode, setAdminCode] = useState("");
+  const [adminError, setAdminError] = useState<string | null>(null);
   const [zipProgress, setZipProgress] = useState<number | null>(null);
   const [stage, setStage] = useState<Stage>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -384,6 +403,7 @@ export function UploadForm() {
   const [pendingGroup, setPendingGroup] = useState<{ group: UploadGroup; result: FileResult } | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const adminCodeRef = useRef<HTMLInputElement>(null);
   const inFlight = useRef(false);
 
   useEffect(() => {
@@ -413,13 +433,18 @@ export function UploadForm() {
     }
   }, []);
 
-  const nearFull = capacity?.status === "near_full";
+  useEffect(() => {
+    if (stage === "idle" && adminError) adminCodeRef.current?.focus();
+  }, [stage, adminError]);
+
+  const nearFull = capacity?.status === "near_full" && !showAdminField;
   const resolvedExpires = nearFull
     ? NEAR_FULL_EXPIRATION_MINUTES
     : expirationChoice === CUSTOM
       ? Math.round(customAmount * UNIT_MINUTES[customUnit])
       : Number(expirationChoice);
   const needsAdmin = resolvedExpires > MAX_EXPIRATION_MINUTES;
+  const useAdmin = needsAdmin || showAdminField;
 
   function addFiles(incoming: FileList) {
     const files = Array.from(incoming);
@@ -500,16 +525,38 @@ export function UploadForm() {
       return;
     }
 
-    const code = adminCode.replace(/\s/g, "");
-    if ((needsAdmin || code) && !/^\d{6}$/.test(code)) {
-      setError("Enter a current six-digit authenticator code.");
+    const code = normalizeAuthenticatorCode(adminCode);
+    if (useAdmin && !/^\d{6}$/.test(code)) {
+      setAdminError("Enter a current six-digit authenticator code.");
+      adminCodeRef.current?.focus();
       return;
     }
 
     inFlight.current = true;
     setError(null);
-    setStage("uploading");
+    setAdminError(null);
     const transferMode = queue.length === 1 ? "separate" : mode;
+    let authorization: AdminAuthorization | undefined;
+    if (useAdmin) {
+      setStage("authorizing");
+      setAdminCode("");
+      try {
+        authorization = await uploadRequest<AdminAuthorization>("authorize", {
+          adminCode: code,
+          count: transferMode === "zip" ? 1 : queue.length,
+          grouped: transferMode === "group",
+          expiresMinutes: resolvedExpires,
+          maxDownloads,
+        }, "Could not verify the admin code. Try again.");
+      } catch (error) {
+        setAdminError(error instanceof Error ? error.message : "Could not verify the admin code. Try again.");
+        setStage("idle");
+        inFlight.current = false;
+        return;
+      }
+    }
+
+    setStage("uploading");
     let items = queue;
     let keepEditing = true;
     let ban: string | undefined;
@@ -523,16 +570,12 @@ export function UploadForm() {
         setZipProgress(null);
       }
 
-      const group = transferMode === "group"
-        ? await uploadRequest<UploadGroup>("group-token", { adminCode: code || undefined }, "Could not start this transfer.")
-        : undefined;
+      const group = authorization ? authorization.group : transferMode === "group"
+        ? await uploadRequest<UploadGroup>("group-token", {}, "Could not start this transfer.")
+        : null;
       keepEditing = false;
       const successful: FileResult[] = [];
       let cursor = 0;
-      let authFailure: string | undefined;
-      // Keep admin initialization requests serial so one expired code only counts once.
-      // Uploads to storage still run concurrently.
-      let adminInit = Promise.resolve();
 
       async function worker() {
         while (cursor < items.length && !ban) {
@@ -540,33 +583,17 @@ export function UploadForm() {
           const item = items[index];
           updateItem({ ...item, status: "uploading", progress: 0 });
           try {
-            const initFile = () => uploadRequest<UploadInit>("init", {
+            const init = await uploadRequest<UploadInit>("init", {
               filename: item.file.name,
               mimeType: item.file.type || "application/octet-stream",
               sizeBytes: item.file.size,
               expiresMinutes: resolvedExpires,
               maxDownloads,
-              adminCode: code || undefined,
+              adminGrant: authorization?.adminGrant,
+              slot: authorization ? index : undefined,
               groupToken: group?.groupToken,
               groupUploadKey: group?.groupUploadKey,
             }, "Could not start upload.");
-            let init;
-            if (code) {
-              const request = adminInit.then(() => {
-                if (authFailure) throw new Error(authFailure);
-                return initFile().catch((error: unknown) => {
-                  if (error instanceof UploadRequestError && error.status === 403) {
-                    authFailure = error.message;
-                  }
-                  throw error;
-                });
-              });
-              adminInit = request.then(() => {}, () => {});
-              init = await request;
-            } else {
-              init = await initFile();
-            }
-
             await uploadFileWithProgress(init.upload, item.file, (progress) => {
               updateItem({ ...item, status: "uploading", progress });
             });
@@ -625,6 +652,7 @@ export function UploadForm() {
 
   function startAgain(retryFailed: boolean) {
     setError(null);
+    setAdminError(null);
     setPendingGroup(null);
     setStage("idle");
     if (retryFailed) {
@@ -635,6 +663,7 @@ export function UploadForm() {
     setQueue([]);
     setResults([]);
     setMode("group");
+    setShowAdminField(false);
     try {
       sessionStorage.removeItem(SESSION_KEY);
     } catch {
@@ -642,8 +671,25 @@ export function UploadForm() {
     }
   }
 
+  function retryAsAdmin() {
+    setBannedUntil(null);
+    setError(null);
+    setShowAdminField(true);
+    setQueue(queue.filter((item) => item.status !== "done").map(({ id, file }) => ({ id, file, status: "queued" })));
+    setStage("idle");
+  }
+
   if (stage === "banned") {
-    return <p role="alert" className="text-sm text-[var(--danger)]">Uploads are temporarily blocked for this connection. Try again after {new Date(bannedUntil!).toLocaleString()}.</p>;
+    return (
+      <div className="flex flex-col items-start gap-2">
+        <p role="alert" className="text-sm text-[var(--danger)]">Uploads are temporarily blocked for this connection. Try again after {new Date(bannedUntil!).toLocaleString()}.</p>
+        <button type="button" className="code-primary" onClick={retryAsAdmin}>Use admin code</button>
+      </div>
+    );
+  }
+
+  if (stage === "authorizing") {
+    return <p role="status" className="font-display text-2xl">Verifying admin code…</p>;
   }
 
   if (stage === "uploading") {
@@ -691,7 +737,10 @@ export function UploadForm() {
         )}
         {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
         {bannedUntil ? (
-          <p role="alert" className="text-sm text-[var(--danger)]">New uploads are temporarily blocked until {new Date(bannedUntil).toLocaleString()}.</p>
+          <div className="flex flex-col items-start gap-2">
+            <p role="alert" className="text-sm text-[var(--danger)]">New uploads are temporarily blocked until {new Date(bannedUntil).toLocaleString()}.</p>
+            {!pendingGroup && <button type="button" className="code-primary" onClick={retryAsAdmin}>Retry with admin code</button>}
+          </div>
         ) : !pendingGroup && failed.length > 0 && (
           <div className="flex flex-col items-start gap-1">
             <button type="button" onClick={() => startAgain(true)} className="code-primary">Retry failed files</button>
@@ -803,12 +852,21 @@ export function UploadForm() {
         </label>
       )}
 
-      {showAdminField || needsAdmin ? (
-        <label className="grid gap-1.5 text-sm">
-          Authenticator code {needsAdmin ? "(required)" : "(optional)"}
-          <input type="text" inputMode="numeric" autoComplete="one-time-code" placeholder="6-digit code" value={adminCode} onChange={(event) => setAdminCode(event.target.value)} className="rounded-md border border-[var(--line)] bg-white px-3 py-2 font-data" />
-          {needsAdmin && <span className="text-xs text-[var(--ink-soft)]">Transfers longer than {MAX_EXPIRATION_MINUTES / 1440} days require an admin code.</span>}
-        </label>
+      {useAdmin ? (
+        <div className="grid gap-2">
+          <label htmlFor="upload-admin-code" className="text-sm font-medium">Authenticator code</label>
+          <input id="upload-admin-code" ref={adminCodeRef} type="text" inputMode="numeric" autoComplete="one-time-code" placeholder="6-digit code" value={adminCode}
+            onChange={(event) => { setAdminCode(event.target.value); setAdminError(null); }}
+            aria-invalid={adminError ? true : undefined} aria-describedby={adminError ? "upload-admin-hint upload-admin-error" : "upload-admin-hint"}
+            className="rounded-md border border-[var(--line)] bg-white px-3 py-2 font-data" />
+          <p id="upload-admin-hint" className="text-xs text-[var(--ink-soft)]">
+            {needsAdmin ? `Transfers longer than ${MAX_EXPIRATION_MINUTES / 1440} days require an admin code. ` : ""}One code authorizes this upload.
+          </p>
+          {adminError && <p id="upload-admin-error" role="alert" className="text-sm text-[var(--danger)]">{adminError}</p>}
+          {!needsAdmin && capacity?.status !== "full" && (
+            <button type="button" onClick={() => { setShowAdminField(false); setAdminCode(""); setAdminError(null); }} className="justify-self-start text-xs text-[var(--ink-soft)] underline">Use standard upload</button>
+          )}
+        </div>
       ) : (
         <button type="button" onClick={() => setShowAdminField(true)} className="self-start text-xs text-[var(--ink-soft)] underline">Have an admin code?</button>
       )}
@@ -817,10 +875,10 @@ export function UploadForm() {
       {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
       <button
         type="submit"
-        disabled={queue.length === 0 || (capacity?.status === "full" && !adminCode.trim())}
+        disabled={queue.length === 0 || (capacity?.status === "full" && !useAdmin)}
         className="w-full rounded-md bg-[var(--accent)] py-3 font-medium text-white transition-colors hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-40"
       >
-        {queue.length > 1 ? `Send ${queue.length} files` : "Send file"}
+        {useAdmin ? "Verify code and send" : queue.length > 1 ? `Send ${queue.length} files` : "Send file"}
       </button>
     </form>
   );

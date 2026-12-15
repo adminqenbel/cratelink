@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { generatePublicToken, hashToken } from "@/lib/token";
-import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { mintCodeProof } from "@/lib/share-codes";
+import { createUploadGroup } from "@/lib/upload-group";
 import { readUploadRequest, requestLimit } from "@/lib/request";
 import { checkBan, recordStrike } from "@/lib/abuse";
 import { clientIpFrom } from "@/lib/ratelimit";
@@ -72,17 +70,9 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const publicToken = generatePublicToken();
-  const uploadKey = generatePublicToken();
-  const { error } = await getSupabaseAdmin().from("upload_groups").insert({
-    token_hash: hashToken(publicToken),
-    upload_hash: hashToken(uploadKey),
-  });
-  if (error) return NextResponse.json({ error: "Could not start this crate." }, { status: 503 });
-  return NextResponse.json({
-    groupToken: publicToken,
-    groupUploadKey: uploadKey,
-    codeProof: mintCodeProof(publicToken),
-    shareUrl: `${serverEnv.siteUrl}/f/${publicToken}`,
-  });
+  try {
+    return NextResponse.json(await createUploadGroup());
+  } catch {
+    return NextResponse.json({ error: "Could not start this crate." }, { status: 503 });
+  }
 }
