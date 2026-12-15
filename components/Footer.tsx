@@ -11,12 +11,12 @@ export function Footer() {
           <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-soft)]">
             Senders and recipients are responsible for the files they share and download. File Link does not review uploaded files.
           </p>
-          <p className="mt-3 text-xs text-[var(--ink-soft)]">© {year} Hemapriyan RK. All rights reserved.</p>
+          <p className="mt-3 text-xs text-[var(--ink-soft)]">© {year} QenBel Technologies. All rights reserved.</p>
         </div>
         <div>
           <nav aria-label="Support" className="flex flex-wrap gap-x-4 gap-y-2 text-xs font-medium">
             <a href="https://qenbel.site/#contact" className="text-[var(--accent)] hover:underline">Qenbel support</a>
-            <a href="mailto:admin.qenbel@gmail.com?subject=File%20Link%20support" className="text-[var(--accent)] hover:underline">Email Qenbel</a>
+            <a href="mailto:contact@qenbel.site?subject=File%20Link%20support" className="text-[var(--accent)] hover:underline">Email Qenbel</a>
           </nav>
           <nav aria-label="Legal" className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-[var(--ink-soft)]">
             <Link href="/terms" className="hover:text-[var(--accent)] hover:underline">Terms</Link>
