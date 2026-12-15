@@ -33,6 +33,12 @@ export async function signDownload(path: string, filename: string): Promise<stri
   return data.signedUrl;
 }
 
+export async function signScanRead(path: string): Promise<string> {
+  const { data, error } = await supabaseBucket().createSignedUrl(path, 180);
+  if (error) throw error;
+  return data.signedUrl;
+}
+
 export async function removeObject(path: string): Promise<void> {
   const { error } = await supabaseBucket().remove([path]);
   if (error) throw error;

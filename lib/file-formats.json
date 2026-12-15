@@ -1,0 +1,21 @@
+{
+  "pdf": ["application/pdf"],
+  "docx": ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+  "xlsx": ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+  "pptx": ["application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+  "txt": ["text/plain"],
+  "csv": ["text/plain", "text/csv"],
+  "jpg": ["image/jpeg"],
+  "jpeg": ["image/jpeg"],
+  "png": ["image/png"],
+  "gif": ["image/gif"],
+  "webp": ["image/webp"],
+  "avif": ["image/avif"],
+  "heic": ["image/heic", "image/heif"],
+  "mp3": ["audio/mpeg"],
+  "wav": ["audio/wav", "audio/x-wav", "audio/vnd.wave"],
+  "m4a": ["audio/mp4", "audio/x-m4a", "video/mp4"],
+  "mp4": ["video/mp4", "application/mp4"],
+  "mov": ["video/quicktime"],
+  "zip": ["application/zip"]
+}

@@ -11,6 +11,8 @@ import { readUploadRequest, requestLimit } from "@/lib/request";
 import { signUpload } from "@/lib/storage";
 import { mintCodeProof } from "@/lib/share-codes";
 import { adminUploadPath } from "@/lib/admin-upload";
+import { isSupportedFilename, UNSUPPORTED_FILE_MESSAGE } from "@/lib/file-formats";
+import { scanIsConfigured } from "@/lib/malware-scanner";
 import {
   ADMIN_UPLOAD_SAFETY_MARGIN_BYTES,
   MAX_DOWNLOADS_LIMIT,
@@ -52,6 +54,13 @@ export async function POST(req: NextRequest) {
   const { filename, mimeType, sizeBytes, expiresMinutes, maxDownloads, adminCode, adminGrant, groupToken, groupUploadKey } = body;
   const limited = await requestLimit(req, "upload-init", 120, 600);
   if (limited) return limited;
+  const safeFilename = sanitizeFilename(typeof filename === "string" ? filename : "");
+  if (!isSupportedFilename(safeFilename)) {
+    return NextResponse.json({ error: UNSUPPORTED_FILE_MESSAGE, code: "unsupported" }, { status: 415 });
+  }
+  if (!scanIsConfigured()) {
+    return NextResponse.json({ error: "File scanning is unavailable. Try again later." }, { status: 503 });
+  }
 
   // A valid admin code is checked FIRST, before the ban/rate-limit checks
   // below, precisely so that a correct code can skip them — the operator's
@@ -189,7 +198,6 @@ export async function POST(req: NextRequest) {
     normalizedMaxDownloads = maxDownloads;
   }
 
-  const safeFilename = sanitizeFilename(typeof filename === "string" ? filename : "");
   const safeMimeType = sanitizeMimeType(typeof mimeType === "string" ? mimeType : "");
 
   const storagePath = authorizedPath ?? `temp/${datePathPrefix()}/${generateStorageKey()}`;

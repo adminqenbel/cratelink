@@ -1,0 +1,9 @@
+*
+!lib/
+!lib/file-formats.json
+!scanner/
+!scanner/Dockerfile
+!scanner/format_policy.py
+!scanner/server.py
+!scanner/clamd.conf
+!scanner/start.sh

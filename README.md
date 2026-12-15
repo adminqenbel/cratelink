@@ -6,7 +6,7 @@ After uploading, choose **Share with a code** for a device that cannot scan a QR
 
 ## Production architecture
 
-Cloudflare Workers runs the Next.js App Router via OpenNext. Supabase Postgres holds upload metadata, and a private Supabase Storage bucket holds the file bytes. Transfers go directly between the browser and Supabase via signed URLs. Pending uploads reserve up to the bucket's 50 MB file ceiling, and confirmation verifies the actual size before activating the link. A download request consumes its slot atomically before issuing a short-lived attachment URL.
+Cloudflare Workers runs the Next.js App Router via OpenNext. Supabase Postgres holds upload metadata, and a private Supabase Storage bucket holds the file bytes. Transfers go directly between the browser and Supabase via signed URLs. Pending uploads reserve up to the bucket's 50 MB file ceiling. Confirmation verifies the stored size and requires a clean malware and format scan before activating the link. A download request consumes its slot atomically before issuing a short-lived attachment URL.
 
 All three Worker domains serve the app. New links and QR codes use `https://filelink.qenbel.site`. The other two hosts also accept `/f/<token>` and use the same database. Browser history is local to each origin.
 
@@ -22,7 +22,15 @@ Existing transfers remain in the original deployment and Supabase project. Movin
 
 ## Local development
 
-Use Node.js 24. Run `npm ci`, copy `.env.example` to `.env.local`, and configure a development Supabase project. Apply `supabase/migrations` and create a private bucket named `droplink`. Set its maximum file size to 50,000,000 bytes and allow `application/octet-stream`. Start Next.js with `npm run dev`. `npm test` runs unit tests by default. Supply `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the test environment for live database and storage tests.
+Use Node.js 24. Run `npm ci`, copy `.env.example` to `.env.local`, and configure a development Supabase project. Apply `supabase/migrations` and create a private bucket named `droplink`. Set its maximum file size to 50,000,000 bytes and allow `application/octet-stream`. Start the scanner and then Next.js with `npm run dev`. `npm test` runs unit tests by default. Supply `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the test environment for live database and storage tests.
+
+## Malware scanner
+
+Build the scanner from the repository root with `docker build -f scanner/Dockerfile -t filelink-scanner .`. Allocate at least 3 GiB of RAM, with 4 GiB recommended for signature updates. Pass `MALWARE_SCANNER_TOKEN` and `SCAN_STORAGE_ORIGIN` through environment secrets. The storage origin must be the HTTPS origin of the Supabase project. Set `SCAN_STORAGE_BUCKET` only if it differs from `droplink`.
+
+Run the container on a loopback port for local development. For production, place its port 8080 behind HTTPS and configure the Worker secrets `MALWARE_SCANNER_URL` with the `/scan` URL and `MALWARE_SCANNER_TOKEN` with the matching random token. `/health` returns 200 once ClamAV has loaded current signatures. Apply migration `0011_file_scanning.sql` and verify the scanner is healthy before deploying the Worker.
+
+The browser checks file signatures for quick feedback. The scanner rechecks the full stored object, including ZIP contents. ZIPs containing nested ZIPs, encrypted files, or unknown formats are rejected. Standard DOCX, XLSX, and PPTX are allowed. Macro-enabled files and Office documents with embedded objects are rejected. `lib/file-formats.json` lists supported file extensions. If the scanner is unavailable, the upload stays private and its sharing timer waits for a clean result.
 
 ## Cloudflare release
 

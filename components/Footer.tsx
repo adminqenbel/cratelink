@@ -9,7 +9,7 @@ export function Footer() {
         <div className="max-w-sm">
           <p className="text-sm font-semibold">File Link by Qenbel</p>
           <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-soft)]">
-            Senders and recipients are responsible for the files they share and download. File Link does not review uploaded files.
+            File Link checks new uploads for supported formats and malware. Senders and recipients are responsible for the files they share and download.
           </p>
           <p className="mt-3 text-xs text-[var(--ink-soft)]">© {year} QenBel Technologies. All rights reserved.</p>
         </div>

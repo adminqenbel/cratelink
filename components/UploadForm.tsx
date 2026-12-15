@@ -20,6 +20,8 @@ import { zipFiles } from "@/lib/zip";
 import { addToHistory } from "@/lib/history";
 import { uploadFileWithProgress } from "@/lib/uploadWithProgress";
 import type { UploadTarget } from "@/lib/types";
+import { isSupportedFilename, SUPPORTED_FILE_ACCEPT, UNSUPPORTED_FILE_MESSAGE } from "@/lib/file-formats";
+import { matchesFileFormat } from "@/lib/file-preflight";
 import { CountdownTimer } from "./CountdownTimer";
 import { StatsToggle } from "./StatsToggle";
 import { ShareCodeControl } from "./ShareCodeControl";
@@ -75,7 +77,7 @@ interface UploadInit {
 }
 
 class UploadRequestError extends Error {
-  constructor(message: string, readonly status: number, readonly bannedUntil?: string) {
+  constructor(message: string, readonly status: number, readonly bannedUntil?: string, readonly code?: string) {
     super(message);
   }
 }
@@ -85,29 +87,42 @@ async function uploadRequest<T>(
   payload: Record<string, unknown>,
   fallback: string,
   retry = false,
+  timeout = 20_000,
 ): Promise<T> {
   try {
     const response = await fetch(`/api/upload/${action}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(timeout),
     });
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
-      throw new UploadRequestError(body.error || fallback, response.status, body.bannedUntil);
+      throw new UploadRequestError(body.error || fallback, response.status, body.bannedUntil, body.code);
     }
     return await response.json();
   } catch (error) {
     if (retry && (!(error instanceof UploadRequestError) || error.status >= 500)) {
-      return uploadRequest<T>(action, payload, fallback);
+      return uploadRequest<T>(action, payload, fallback, false, timeout);
     }
     if (error instanceof UploadRequestError) throw error;
     throw new Error(fallback);
   }
 }
 
-type QueueStatus = "queued" | "uploading" | "done" | "error";
+async function confirmScannedUpload(uploadId: string) {
+  const deadline = Date.now() + 3 * 60_000;
+  while (Date.now() < deadline) {
+    const result = await uploadRequest<{ expiresAt?: string; status?: "scanning" }>(
+      "confirm", { uploadId }, "Could not check the file. Retry this file to check it again.", true, 185_000,
+    );
+    if (result.expiresAt && result.status !== "scanning") return result.expiresAt;
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+  }
+  throw new Error("The scan is taking longer than expected. Retry this file to check it again.");
+}
+
+type QueueStatus = "queued" | "uploading" | "scanning" | "done" | "error";
 
 interface QueueItem {
   id: string;
@@ -115,6 +130,8 @@ interface QueueItem {
   status: QueueStatus;
   progress?: number;
   error?: string;
+  blocked?: boolean;
+  pendingUpload?: UploadInit;
 }
 
 function formatBytes(bytes: number): string {
@@ -148,11 +165,11 @@ function QueueStatusIcon({ item }: { item: QueueItem }) {
       </span>
     );
   }
-  if (item.status === "uploading") {
+  if (item.status === "uploading" || item.status === "scanning") {
     return (
       <span
         className="inline-block w-3 h-3 rounded-full border-2 border-[var(--accent)] border-t-transparent animate-spin"
-        aria-label="Uploading"
+        aria-label={item.status === "scanning" ? "Checking file" : "Uploading"}
       />
     );
   }
@@ -402,6 +419,7 @@ export function UploadForm() {
   const [results, setResults] = useState<FileResult[]>([]);
   const [pendingGroup, setPendingGroup] = useState<{ group: UploadGroup; result: FileResult } | null>(null);
   const [dragActive, setDragActive] = useState(false);
+  const [checkingSelection, setCheckingSelection] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const adminCodeRef = useRef<HTMLInputElement>(null);
   const inFlight = useRef(false);
@@ -445,23 +463,40 @@ export function UploadForm() {
       : Number(expirationChoice);
   const needsAdmin = resolvedExpires > MAX_EXPIRATION_MINUTES;
   const useAdmin = needsAdmin || showAdminField;
+  const resumeScans = queue.length > 0 && queue.every((item) => item.pendingUpload);
 
-  function addFiles(incoming: FileList) {
+  async function addFiles(incoming: FileList) {
+    if (inFlight.current) return;
     const files = Array.from(incoming);
     const empty = files.filter((file) => file.size === 0).length;
     const oversized = files.filter((file) => file.size > MAX_FILE_SIZE_BYTES).length;
-    const eligible = files.filter((file) => file.size > 0 && file.size <= MAX_FILE_SIZE_BYTES);
-    const accepted = eligible.slice(0, Math.max(0, MAX_FILES_PER_BATCH - queue.length));
+    const unsupported = files.filter((file) => !isSupportedFilename(file.name));
+    const eligible = files.filter((file) => file.size > 0 && file.size <= MAX_FILE_SIZE_BYTES && isSupportedFilename(file.name));
     const notices = [];
     if (empty) notices.push(`${empty} empty file${empty === 1 ? "" : "s"} skipped.`);
     if (oversized) notices.push(`${oversized} file${oversized === 1 ? "" : "s"} over ${MAX_FILE_SIZE_BYTES / 1_000_000} MB skipped.`);
-    if (accepted.length < eligible.length) notices.push(`You can send up to ${MAX_FILES_PER_BATCH} files at once.`);
-    setError(notices.join(" ") || null);
-    setQueue([...queue, ...accepted.map((file): QueueItem => ({
-      id: crypto.randomUUID(),
-      file,
-      status: "queued",
-    }))]);
+    if (unsupported.length) notices.push(`${unsupported.length} unsupported file${unsupported.length === 1 ? "" : "s"} skipped. ${UNSUPPORTED_FILE_MESSAGE}`);
+    const room = Math.max(0, MAX_FILES_PER_BATCH - queue.length);
+    const candidates = eligible.slice(0, room);
+    if (candidates.length < eligible.length) notices.push(`You can send up to ${MAX_FILES_PER_BATCH} files at once.`);
+
+    inFlight.current = true;
+    setCheckingSelection(true);
+    try {
+      const checks = await Promise.all(candidates.map(matchesFileFormat));
+      const accepted = candidates.filter((_file, index) => checks[index]);
+      const mismatched = candidates.length - accepted.length;
+      if (mismatched) notices.push(`${mismatched} file${mismatched === 1 ? "" : "s"} did not match the indicated format.`);
+      setError(notices.join(" ") || null);
+      setQueue((current) => [...current, ...accepted.map((file): QueueItem => ({
+        id: crypto.randomUUID(),
+        file,
+        status: "queued",
+      }))]);
+    } finally {
+      inFlight.current = false;
+      setCheckingSelection(false);
+    }
   }
 
   function updateItem(item: QueueItem) {
@@ -526,7 +561,7 @@ export function UploadForm() {
     }
 
     const code = normalizeAuthenticatorCode(adminCode);
-    if (useAdmin && !/^\d{6}$/.test(code)) {
+    if (useAdmin && !resumeScans && !/^\d{6}$/.test(code)) {
       setAdminError("Enter a current six-digit authenticator code.");
       adminCodeRef.current?.focus();
       return;
@@ -535,9 +570,9 @@ export function UploadForm() {
     inFlight.current = true;
     setError(null);
     setAdminError(null);
-    const transferMode = queue.length === 1 ? "separate" : mode;
+    const transferMode = queue.length === 1 || resumeScans ? "separate" : mode;
     let authorization: AdminAuthorization | undefined;
-    if (useAdmin) {
+    if (useAdmin && !resumeScans) {
       setStage("authorizing");
       setAdminCode("");
       try {
@@ -581,9 +616,9 @@ export function UploadForm() {
         while (cursor < items.length && !ban) {
           const index = cursor++;
           const item = items[index];
-          updateItem({ ...item, status: "uploading", progress: 0 });
+          let pendingUpload = group ? undefined : item.pendingUpload;
           try {
-            const init = await uploadRequest<UploadInit>("init", {
+            const init = pendingUpload ?? await uploadRequest<UploadInit>("init", {
               filename: item.file.name,
               mimeType: item.file.type || "application/octet-stream",
               sizeBytes: item.file.size,
@@ -594,12 +629,15 @@ export function UploadForm() {
               groupToken: group?.groupToken,
               groupUploadKey: group?.groupUploadKey,
             }, "Could not start upload.");
-            await uploadFileWithProgress(init.upload, item.file, (progress) => {
-              updateItem({ ...item, status: "uploading", progress });
-            });
-            const { expiresAt } = await uploadRequest<{ expiresAt: string }>(
-              "confirm", { uploadId: init.uploadId }, "Could not confirm upload.", true,
-            );
+            if (!pendingUpload) {
+              updateItem({ ...item, status: "uploading", progress: 0 });
+              await uploadFileWithProgress(init.upload, item.file, (progress) => {
+                updateItem({ ...item, status: "uploading", progress });
+              });
+              if (!group) pendingUpload = init;
+            }
+            updateItem({ ...item, status: "scanning" });
+            const expiresAt = await confirmScannedUpload(init.uploadId);
             successful[index] = {
               shareUrl: init.shareUrl,
               publicToken: init.publicToken,
@@ -619,6 +657,8 @@ export function UploadForm() {
               ...item,
               status: "error",
               error: error instanceof Error ? error.message : "Could not upload this file.",
+              blocked: error instanceof UploadRequestError && (error.code === "malware" || error.code === "unsupported"),
+              pendingUpload: error instanceof UploadRequestError && (error.status === 404 || error.status === 409) ? undefined : pendingUpload,
             });
           }
         }
@@ -656,7 +696,9 @@ export function UploadForm() {
     setPendingGroup(null);
     setStage("idle");
     if (retryFailed) {
-      setQueue(queue.filter((item) => item.status === "error").map(({ id, file }) => ({ id, file, status: "queued" })));
+      const retryable = queue.filter((item) => item.status === "error" && !item.blocked);
+      const resume = retryable.every((item) => item.pendingUpload);
+      setQueue(retryable.map(({ id, file, pendingUpload }) => ({ id, file, status: "queued", pendingUpload: resume ? pendingUpload : undefined })));
       return;
     }
 
@@ -695,14 +737,15 @@ export function UploadForm() {
   if (stage === "uploading") {
     const done = queue.filter((item) => item.status === "done").length;
     const working = queue.some((item) => item.status === "queued" || item.status === "uploading");
-    const heading = zipProgress !== null ? "Creating ZIP…" : working ? "Uploading files…" : "Preparing the shared link…";
+    const checking = queue.some((item) => item.status === "scanning");
+    const heading = zipProgress !== null ? "Creating ZIP…" : working ? "Uploading files…" : checking ? "Checking files…" : "Preparing the shared link…";
     return (
       <div className="flex flex-col gap-3">
         <p className="font-display text-2xl" role="status">{heading}</p>
         {zipProgress !== null ? (
           <progress className="w-full accent-[var(--accent)]" aria-label="ZIP compression" value={zipProgress} max={1} />
         ) : (
-          <p className="text-sm text-[var(--ink-soft)]">{done} of {queue.length} uploaded. Keep this page open.</p>
+          <p className="text-sm text-[var(--ink-soft)]">{done} of {queue.length} ready. Keep this page open.</p>
         )}
         <ul className="flex max-h-72 flex-col gap-2 overflow-y-auto">
           {queue.map((item) => (
@@ -711,6 +754,7 @@ export function UploadForm() {
               {item.status === "uploading" && (
                 <progress aria-label={`Uploading ${item.file.name}`} className="mt-1 h-2 w-full accent-[var(--accent)]" max={1} value={item.progress} />
               )}
+              {item.status === "scanning" && <p className="text-xs text-[var(--ink-soft)]">Checking format and scanning for malware…</p>}
               {item.status === "error" && <p className="text-xs text-[var(--danger)]">{item.error}</p>}
             </li>
           ))}
@@ -721,6 +765,7 @@ export function UploadForm() {
 
   if (stage === "ready") {
     const failed = queue.filter((item) => item.status === "error");
+    const retryable = failed.filter((item) => !item.blocked);
     return (
       <div className="flex flex-col gap-4">
         <p className="font-display text-2xl" role="status">
@@ -741,7 +786,7 @@ export function UploadForm() {
             <p role="alert" className="text-sm text-[var(--danger)]">New uploads are temporarily blocked until {new Date(bannedUntil).toLocaleString()}.</p>
             {!pendingGroup && <button type="button" className="code-primary" onClick={retryAsAdmin}>Retry with admin code</button>}
           </div>
-        ) : !pendingGroup && failed.length > 0 && (
+        ) : !pendingGroup && retryable.length > 0 && (
           <div className="flex flex-col items-start gap-1">
             <button type="button" onClick={() => startAgain(true)} className="code-primary">Retry failed files</button>
             {results.length > 0 && <p className="text-xs text-[var(--ink-soft)]">Retried files get new links. Existing links still work.</p>}
@@ -756,33 +801,47 @@ export function UploadForm() {
     );
   }
 
+  if (resumeScans) {
+    return (
+      <div className="flex flex-col items-start gap-3">
+        <p className="text-sm">Check {queue.length === 1 ? queue[0].file.name : `${queue.length} files`} again without uploading again.</p>
+        {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
+        <button type="button" className="code-primary" onClick={() => void send()}>Check again</button>
+        <button type="button" className="text-xs text-[var(--ink-soft)] underline" onClick={() => startAgain(false)}>Send different files</button>
+      </div>
+    );
+  }
+
   return (
     <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); void send(); }}>
       <input
         ref={fileInputRef}
         type="file"
         multiple
+        accept={SUPPORTED_FILE_ACCEPT}
         hidden
         onChange={(event) => {
-          if (event.target.files?.length) addFiles(event.target.files);
+          if (event.target.files?.length) void addFiles(event.target.files);
           event.target.value = "";
         }}
       />
       <button
         type="button"
+        disabled={checkingSelection}
         onClick={() => fileInputRef.current?.click()}
         onDragOver={(event) => { event.preventDefault(); setDragActive(true); }}
         onDragLeave={() => setDragActive(false)}
         onDrop={(event) => {
           event.preventDefault();
           setDragActive(false);
-          if (event.dataTransfer.files.length) addFiles(event.dataTransfer.files);
+          if (event.dataTransfer.files.length) void addFiles(event.dataTransfer.files);
         }}
         className={`rounded-xl border-2 border-dashed px-4 py-3 text-center transition-colors ${queue.length ? "" : "min-h-32"} ${dragActive ? "border-[var(--accent)] bg-[var(--accent)]/5" : "border-[var(--ink)]/25 hover:border-[var(--accent)]"}`}
       >
-        <span className="block text-sm font-semibold">{queue.length ? "Add more files" : "Choose files"}</span>
+        <span className="block text-sm font-semibold">{checkingSelection ? "Checking file formats…" : queue.length ? "Add more files" : "Choose files"}</span>
         <span className="block text-xs text-[var(--ink-soft)]">Or drop files here · up to {MAX_FILES_PER_BATCH} files · {MAX_FILE_SIZE_BYTES / 1_000_000} MB each</span>
       </button>
+      <p className="text-xs text-[var(--ink-soft)]">Files are checked for supported formats and malware before sharing.</p>
 
       {queue.length > 0 && (
         <ul className="flex max-h-48 flex-col gap-2 overflow-y-auto">
@@ -875,7 +934,7 @@ export function UploadForm() {
       {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
       <button
         type="submit"
-        disabled={queue.length === 0 || (capacity?.status === "full" && !useAdmin)}
+        disabled={checkingSelection || queue.length === 0 || (capacity?.status === "full" && !useAdmin)}
         className="w-full rounded-md bg-[var(--accent)] py-3 font-medium text-white transition-colors hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-40"
       >
         {useAdmin ? "Verify code and send" : queue.length > 1 ? `Send ${queue.length} files` : "Send file"}

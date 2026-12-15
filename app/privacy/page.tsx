@@ -19,6 +19,7 @@ export default function PrivacyPage() {
         <li>expiration time, download limit, and current download count;</li>
         <li>the uploading device&apos;s IP address and the upload timestamp;</li>
         <li>whether the upload used the admin override (§10 of the Terms).</li>
+        <li>the outcome of the automated file format and malware checks.</li>
       </ul>
       <p>We do not collect names, email addresses, or any other account information — there is nothing to collect, since there are no accounts.</p>
 
@@ -94,10 +95,7 @@ export default function PrivacyPage() {
 
       <h2>6. Who can access this data</h2>
       <p>
-        Only the Service&apos;s operator, via credentials that never reach the browser or any
-        third party. The database enforces default-deny access at the database level for every
-        role except the server itself. We do not sell, rent, or share this data with third
-        parties, except where required to respond to a valid legal request (§9 of the Terms).
+        The Service&apos;s operator controls access to stored uploads and upload records. Before a new upload can be shared, our malware scanner uses a short-lived link to read that file and deletes its temporary copy after the check. We do not sell or rent this data. We may disclose it when required to respond to a valid legal request (§9 of the Terms).
       </p>
 
       <h2>7. Children&apos;s privacy</h2>

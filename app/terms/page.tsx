@@ -16,9 +16,7 @@ export default function TermsPage() {
       <p>
         File Link lets someone upload a file, receive a link and QR code, and share that link
         so another person can download the file until it expires or reaches its download limit.
-        There are no user accounts. We do not review, curate, endorse, promote, or otherwise
-        participate in choosing or distributing the files people upload — we provide the
-        infrastructure; users choose what to put through it.
+        There are no user accounts. Automated checks verify supported formats and scan new files for known malware before sharing. Users choose what to share through the Service.
       </p>
 
       <h2>2. Eligibility</h2>

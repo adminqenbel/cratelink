@@ -4,6 +4,18 @@ import { readObjectSize } from "@/lib/storage";
 import { readUploadRequest, requestLimit } from "@/lib/request";
 import { EXPIRATION_START_BUFFER_SECONDS, PENDING_UPLOAD_TTL_MS } from "@/lib/constants";
 import { UUID_PATTERN } from "@/lib/token";
+import { scanStoredUpload, SCAN_REQUEST_TIMEOUT_MS } from "@/lib/malware-scanner";
+
+function rejected(code: "malware" | "unsupported") {
+  const error = code === "malware"
+    ? "This file was blocked by the malware scanner."
+    : "This file’s contents do not match a supported format, or it contains unsupported files.";
+  return NextResponse.json({ error, code }, { status: 422 });
+}
+
+function scanning() {
+  return NextResponse.json({ status: "scanning" }, { status: 202, headers: { "Retry-After": "3" } });
+}
 
 /**
  * Called by the client after it has finished PUTting the file bytes
@@ -38,7 +50,7 @@ export async function POST(req: NextRequest) {
   const admin = getSupabaseAdmin();
   const { data: row, error } = await admin
     .from("files")
-    .select("id, storage_path, size_bytes, status, expiration_minutes, expires_at, created_at")
+    .select("id, storage_path, original_filename, size_bytes, status, expiration_minutes, expires_at, created_at, scan_lease_until, scan_rejection")
     .eq("id", uploadId)
     .in("status", ["pending", "active"])
     .maybeSingle();
@@ -51,6 +63,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Upload not found or no longer valid." }, { status: 404 });
   }
   if (row.status === "active") return NextResponse.json({ success: true, expiresAt: row.expires_at });
+  if (row.scan_rejection) return rejected(row.scan_rejection);
+  if (row.scan_lease_until && Date.parse(row.scan_lease_until) > Date.now()) return scanning();
 
   let size: number | null;
   try {
@@ -65,15 +79,42 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const now = new Date();
+  const lease = new Date(now.getTime() + SCAN_REQUEST_TIMEOUT_MS + 30_000).toISOString();
+  const claim = await admin.from("files").update({ scan_lease_until: lease })
+    .eq("id", row.id).eq("status", "pending").is("scan_rejection", null)
+    .or(`scan_lease_until.is.null,scan_lease_until.lt.${now.toISOString()}`)
+    .select("id").maybeSingle();
+  if (claim.error) return NextResponse.json({ error: "Could not start the file scan. Try again." }, { status: 503 });
+  if (!claim.data) return scanning();
+
+  const updateClaim = (values: Record<string, string | number | null>) => admin.from("files").update(values)
+    .eq("id", row.id).eq("status", "pending").eq("scan_lease_until", lease);
+
+  let verdict;
+  try {
+    verdict = await scanStoredUpload(row);
+  } catch {
+    await updateClaim({ scan_lease_until: null });
+    return NextResponse.json({ error: "File scanning is temporarily unavailable. Retry this file to check it again." }, { status: 503 });
+  }
+
+  if (verdict !== "clean") {
+    const { data: blocked, error: blockError } = await updateClaim({
+      scan_rejection: verdict, scan_lease_until: null, reserved_bytes: size,
+    })
+      .select("id").maybeSingle();
+    if (blockError) return NextResponse.json({ error: "Could not finish the file scan. Try again." }, { status: 503 });
+    return blocked ? rejected(verdict) : scanning();
+  }
+
   const expiresAt = new Date(
     Date.now() + (row.expiration_minutes ?? 0) * 60 * 1000 + EXPIRATION_START_BUFFER_SECONDS * 1000
   ).toISOString();
 
-  const { data: activated, error: updateError } = await admin
-    .from("files")
-    .update({ status: "active", expires_at: expiresAt })
-    .eq("id", row.id)
-    .eq("status", "pending")
+  const { data: activated, error: updateError } = await updateClaim({
+    status: "active", expires_at: expiresAt, scanned_at: new Date().toISOString(), scan_lease_until: null,
+  })
     .select("expires_at")
     .maybeSingle();
 
@@ -86,5 +127,5 @@ export async function POST(req: NextRequest) {
   const { data: alreadyActive } = await admin.from("files").select("expires_at")
     .eq("id", uploadId).eq("status", "active").maybeSingle();
   if (alreadyActive) return NextResponse.json({ success: true, expiresAt: alreadyActive.expires_at });
-  return NextResponse.json({ error: "Upload is no longer valid." }, { status: 409 });
+  return scanning();
 }
