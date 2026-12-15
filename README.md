@@ -8,6 +8,8 @@ After uploading, choose **Share with a code** for a device that cannot scan a QR
 
 Cloudflare Workers runs the Next.js App Router via OpenNext. Supabase Postgres holds upload metadata, and a private Supabase Storage bucket holds the file bytes. Transfers go directly between the browser and Supabase via signed URLs. Pending uploads reserve up to the bucket's 50 MB file ceiling, and confirmation verifies the actual size before activating the link. A download request consumes its slot atomically before issuing a short-lived attachment URL.
 
+New uploads must match the formats in `lib/file-formats.json`. File Link checks file signatures before upload and checks the stored bytes before sharing. For ZIP archives it also validates the directory and the listed file extensions. DOCX, XLSX and PPTX must contain their expected Office package entries.
+
 All three Worker domains serve the app. New links and QR codes use `https://filelink.qenbel.site`. The other two hosts also accept `/f/<token>` and use the same database. Browser history is local to each origin.
 
 | Component | Configuration |

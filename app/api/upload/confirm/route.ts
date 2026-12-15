@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { readObjectSize } from "@/lib/storage";
+import { openObjectReader, readObjectSize } from "@/lib/storage";
+import { FILE_FORMAT_SAMPLE_BYTES, matchesFileFormatSample } from "@/lib/file-preflight";
+import { matchesArchiveDirectory } from "@/lib/archive-format";
 import { readUploadRequest, requestLimit } from "@/lib/request";
 import { EXPIRATION_START_BUFFER_SECONDS, PENDING_UPLOAD_TTL_MS } from "@/lib/constants";
 import { UUID_PATTERN } from "@/lib/token";
@@ -9,9 +11,7 @@ import { UUID_PATTERN } from "@/lib/token";
  * Called by the client after it has finished PUTting the file bytes
  * directly to private object storage using the signed upload URL from
  * /api/upload/init. We independently verify the object actually landed in
- * storage before flipping the row to "active" — this prevents an
- * interrupted/failed upload from ever producing a shareable link that 404s
- * on download.
+ * storage and check its format before flipping the row to "active".
  *
  * expires_at is computed HERE, not at /api/upload/init, precisely because
  * this is the moment the file is actually usable — computing it at init
@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
   const admin = getSupabaseAdmin();
   const { data: row, error } = await admin
     .from("files")
-    .select("id, storage_path, size_bytes, status, expiration_minutes, expires_at, created_at")
+    .select("id, storage_path, original_filename, size_bytes, status, expiration_minutes, expires_at, created_at")
     .eq("id", uploadId)
     .in("status", ["pending", "active"])
     .maybeSingle();
@@ -63,6 +63,23 @@ export async function POST(req: NextRequest) {
       { error: "Upload did not complete. Please try again." },
       { status: 409 }
     );
+  }
+
+  try {
+    const read = await openObjectReader(row.storage_path);
+    const sample = await read(0, Math.min(size, FILE_FORMAT_SAMPLE_BYTES));
+    const matches = await matchesFileFormatSample(row.original_filename, size, sample)
+      && await matchesArchiveDirectory(row.original_filename, size, (offset, length) =>
+        offset + length <= sample.length ? Promise.resolve(sample.subarray(offset, offset + length)) : read(offset, length)
+      );
+    if (!matches) {
+      return NextResponse.json({
+        error: "The uploaded contents do not match a supported file format.",
+        code: "unsupported_format",
+      }, { status: 422 });
+    }
+  } catch {
+    return NextResponse.json({ error: "Could not verify the uploaded file format. Please retry." }, { status: 503 });
   }
 
   const expiresAt = new Date(

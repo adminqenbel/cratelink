@@ -8,6 +8,7 @@ import { verifyTotp } from "@/lib/totp";
 import { getCapacity } from "@/lib/capacity";
 import { serverEnv } from "@/lib/env";
 import { readUploadRequest, requestLimit } from "@/lib/request";
+import { isSupportedFilename, UNSUPPORTED_FILE_MESSAGE } from "@/lib/file-formats";
 import { signUpload } from "@/lib/storage";
 import { mintCodeProof } from "@/lib/share-codes";
 import { adminUploadPath } from "@/lib/admin-upload";
@@ -52,6 +53,10 @@ export async function POST(req: NextRequest) {
   const { filename, mimeType, sizeBytes, expiresMinutes, maxDownloads, adminCode, adminGrant, groupToken, groupUploadKey } = body;
   const limited = await requestLimit(req, "upload-init", 120, 600);
   if (limited) return limited;
+  const safeFilename = sanitizeFilename(typeof filename === "string" ? filename : "");
+  if (!isSupportedFilename(safeFilename)) {
+    return NextResponse.json({ error: UNSUPPORTED_FILE_MESSAGE, code: "unsupported_format" }, { status: 415 });
+  }
 
   // A valid admin code is checked FIRST, before the ban/rate-limit checks
   // below, precisely so that a correct code can skip them — the operator's
@@ -189,7 +194,6 @@ export async function POST(req: NextRequest) {
     normalizedMaxDownloads = maxDownloads;
   }
 
-  const safeFilename = sanitizeFilename(typeof filename === "string" ? filename : "");
   const safeMimeType = sanitizeMimeType(typeof mimeType === "string" ? mimeType : "");
 
   const storagePath = authorizedPath ?? `temp/${datePathPrefix()}/${generateStorageKey()}`;

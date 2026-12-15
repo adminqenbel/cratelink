@@ -27,6 +27,47 @@ export async function readObjectSize(path: string): Promise<number | null> {
   return null;
 }
 
+export async function openObjectReader(path: string) {
+  const { data, error } = await supabaseBucket().createSignedUrl(path, SIGNED_DOWNLOAD_URL_TTL_SECONDS);
+  if (error) throw error;
+  return (offset: number, length: number) => readObjectRange(data.signedUrl, offset, length);
+}
+
+async function readObjectRange(url: string, offset: number, length: number): Promise<Uint8Array> {
+  const range = `${offset}-${offset + length - 1}`;
+  const response = await fetch(url, {
+    headers: { Range: `bytes=${range}` },
+    redirect: "error",
+    cache: "no-store",
+    signal: AbortSignal.timeout(12_000),
+  });
+  if ((response.status !== 206 && (response.status !== 200 || offset !== 0)) || !response.body) {
+    await response.body?.cancel();
+    throw new Error("Could not read uploaded object.");
+  }
+  if (response.status === 206 && !response.headers.get("Content-Range")?.startsWith(`bytes ${range}/`)) {
+    await response.body.cancel();
+    throw new Error("Unexpected upload byte range.");
+  }
+
+  const reader = response.body.getReader();
+  const bytes = new Uint8Array(length);
+  let copied = 0;
+  try {
+    while (copied < length) {
+      const { done, value } = await reader.read();
+      if (done) throw new Error("Incomplete upload byte range.");
+      const chunk = value.subarray(0, length - copied);
+      bytes.set(chunk, copied);
+      copied += chunk.length;
+    }
+    return bytes;
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
 export async function signDownload(path: string, filename: string): Promise<string> {
   const { data, error } = await supabaseBucket().createSignedUrl(path, SIGNED_DOWNLOAD_URL_TTL_SECONDS, { download: filename });
   if (error) throw error;

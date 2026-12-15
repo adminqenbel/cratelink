@@ -19,6 +19,8 @@ import { hasConsent } from "@/lib/consent";
 import { zipFiles } from "@/lib/zip";
 import { addToHistory } from "@/lib/history";
 import { uploadFileWithProgress } from "@/lib/uploadWithProgress";
+import { isSupportedFilename, SUPPORTED_FILE_ACCEPT, UNSUPPORTED_FILE_MESSAGE } from "@/lib/file-formats";
+import { matchesFileFormat } from "@/lib/file-preflight";
 import type { UploadTarget } from "@/lib/types";
 import { CountdownTimer } from "./CountdownTimer";
 import { StatsToggle } from "./StatsToggle";
@@ -75,7 +77,7 @@ interface UploadInit {
 }
 
 class UploadRequestError extends Error {
-  constructor(message: string, readonly status: number, readonly bannedUntil?: string) {
+  constructor(message: string, readonly status: number, readonly bannedUntil?: string, readonly code?: string) {
     super(message);
   }
 }
@@ -95,7 +97,7 @@ async function uploadRequest<T>(
     });
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
-      throw new UploadRequestError(body.error || fallback, response.status, body.bannedUntil);
+      throw new UploadRequestError(body.error || fallback, response.status, body.bannedUntil, body.code);
     }
     return await response.json();
   } catch (error) {
@@ -115,6 +117,7 @@ interface QueueItem {
   status: QueueStatus;
   progress?: number;
   error?: string;
+  unsupported?: boolean;
 }
 
 function formatBytes(bytes: number): string {
@@ -402,6 +405,7 @@ export function UploadForm() {
   const [results, setResults] = useState<FileResult[]>([]);
   const [pendingGroup, setPendingGroup] = useState<{ group: UploadGroup; result: FileResult } | null>(null);
   const [dragActive, setDragActive] = useState(false);
+  const [checkingSelection, setCheckingSelection] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const adminCodeRef = useRef<HTMLInputElement>(null);
   const inFlight = useRef(false);
@@ -446,22 +450,38 @@ export function UploadForm() {
   const needsAdmin = resolvedExpires > MAX_EXPIRATION_MINUTES;
   const useAdmin = needsAdmin || showAdminField;
 
-  function addFiles(incoming: FileList) {
+  async function addFiles(incoming: FileList) {
+    if (inFlight.current) return;
     const files = Array.from(incoming);
     const empty = files.filter((file) => file.size === 0).length;
     const oversized = files.filter((file) => file.size > MAX_FILE_SIZE_BYTES).length;
-    const eligible = files.filter((file) => file.size > 0 && file.size <= MAX_FILE_SIZE_BYTES);
-    const accepted = eligible.slice(0, Math.max(0, MAX_FILES_PER_BATCH - queue.length));
+    const inSizeRange = files.filter((file) => file.size > 0 && file.size <= MAX_FILE_SIZE_BYTES);
+    const eligible = inSizeRange.filter((file) => isSupportedFilename(file.name));
+    const unsupported = inSizeRange.length - eligible.length;
+    const candidates = eligible.slice(0, Math.max(0, MAX_FILES_PER_BATCH - queue.length));
     const notices = [];
     if (empty) notices.push(`${empty} empty file${empty === 1 ? "" : "s"} skipped.`);
     if (oversized) notices.push(`${oversized} file${oversized === 1 ? "" : "s"} over ${MAX_FILE_SIZE_BYTES / 1_000_000} MB skipped.`);
-    if (accepted.length < eligible.length) notices.push(`You can send up to ${MAX_FILES_PER_BATCH} files at once.`);
-    setError(notices.join(" ") || null);
-    setQueue([...queue, ...accepted.map((file): QueueItem => ({
-      id: crypto.randomUUID(),
-      file,
-      status: "queued",
-    }))]);
+    if (unsupported) notices.push(`${unsupported} unsupported file${unsupported === 1 ? "" : "s"} skipped. ${UNSUPPORTED_FILE_MESSAGE}`);
+    if (candidates.length < eligible.length) notices.push(`You can send up to ${MAX_FILES_PER_BATCH} files at once.`);
+
+    inFlight.current = true;
+    setCheckingSelection(true);
+    try {
+      const matches = await Promise.all(candidates.map(matchesFileFormat));
+      const accepted = candidates.filter((_file, index) => matches[index]);
+      const mismatched = candidates.length - accepted.length;
+      if (mismatched) notices.push(`${mismatched} file${mismatched === 1 ? "" : "s"} did not match the indicated format.`);
+      setError(notices.join(" ") || null);
+      setQueue((current) => [...current, ...accepted.map((file): QueueItem => ({
+        id: crypto.randomUUID(),
+        file,
+        status: "queued",
+      }))]);
+    } finally {
+      inFlight.current = false;
+      setCheckingSelection(false);
+    }
   }
 
   function updateItem(item: QueueItem) {
@@ -619,6 +639,7 @@ export function UploadForm() {
               ...item,
               status: "error",
               error: error instanceof Error ? error.message : "Could not upload this file.",
+              unsupported: error instanceof UploadRequestError && error.code === "unsupported_format",
             });
           }
         }
@@ -656,7 +677,7 @@ export function UploadForm() {
     setPendingGroup(null);
     setStage("idle");
     if (retryFailed) {
-      setQueue(queue.filter((item) => item.status === "error").map(({ id, file }) => ({ id, file, status: "queued" })));
+      setQueue(queue.filter((item) => item.status === "error" && !item.unsupported).map(({ id, file }) => ({ id, file, status: "queued" })));
       return;
     }
 
@@ -675,7 +696,7 @@ export function UploadForm() {
     setBannedUntil(null);
     setError(null);
     setShowAdminField(true);
-    setQueue(queue.filter((item) => item.status !== "done").map(({ id, file }) => ({ id, file, status: "queued" })));
+    setQueue(queue.filter((item) => item.status !== "done" && !item.unsupported).map(({ id, file }) => ({ id, file, status: "queued" })));
     setStage("idle");
   }
 
@@ -741,7 +762,7 @@ export function UploadForm() {
             <p role="alert" className="text-sm text-[var(--danger)]">New uploads are temporarily blocked until {new Date(bannedUntil).toLocaleString()}.</p>
             {!pendingGroup && <button type="button" className="code-primary" onClick={retryAsAdmin}>Retry with admin code</button>}
           </div>
-        ) : !pendingGroup && failed.length > 0 && (
+        ) : !pendingGroup && failed.some((item) => !item.unsupported) && (
           <div className="flex flex-col items-start gap-1">
             <button type="button" onClick={() => startAgain(true)} className="code-primary">Retry failed files</button>
             {results.length > 0 && <p className="text-xs text-[var(--ink-soft)]">Retried files get new links. Existing links still work.</p>}
@@ -762,27 +783,30 @@ export function UploadForm() {
         ref={fileInputRef}
         type="file"
         multiple
+        accept={SUPPORTED_FILE_ACCEPT}
         hidden
         onChange={(event) => {
-          if (event.target.files?.length) addFiles(event.target.files);
+          if (event.target.files?.length) void addFiles(event.target.files);
           event.target.value = "";
         }}
       />
       <button
         type="button"
+        disabled={checkingSelection}
         onClick={() => fileInputRef.current?.click()}
         onDragOver={(event) => { event.preventDefault(); setDragActive(true); }}
         onDragLeave={() => setDragActive(false)}
         onDrop={(event) => {
           event.preventDefault();
           setDragActive(false);
-          if (event.dataTransfer.files.length) addFiles(event.dataTransfer.files);
+          if (event.dataTransfer.files.length) void addFiles(event.dataTransfer.files);
         }}
         className={`rounded-xl border-2 border-dashed px-4 py-3 text-center transition-colors ${queue.length ? "" : "min-h-32"} ${dragActive ? "border-[var(--accent)] bg-[var(--accent)]/5" : "border-[var(--ink)]/25 hover:border-[var(--accent)]"}`}
       >
-        <span className="block text-sm font-semibold">{queue.length ? "Add more files" : "Choose files"}</span>
+        <span className="block text-sm font-semibold">{checkingSelection ? "Checking file formats…" : queue.length ? "Add more files" : "Choose files"}</span>
         <span className="block text-xs text-[var(--ink-soft)]">Or drop files here · up to {MAX_FILES_PER_BATCH} files · {MAX_FILE_SIZE_BYTES / 1_000_000} MB each</span>
       </button>
+      <p className="text-xs text-[var(--ink-soft)]">File Link checks file formats before sharing.</p>
 
       {queue.length > 0 && (
         <ul className="flex max-h-48 flex-col gap-2 overflow-y-auto">
@@ -875,7 +899,7 @@ export function UploadForm() {
       {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
       <button
         type="submit"
-        disabled={queue.length === 0 || (capacity?.status === "full" && !useAdmin)}
+        disabled={checkingSelection || queue.length === 0 || (capacity?.status === "full" && !useAdmin)}
         className="w-full rounded-md bg-[var(--accent)] py-3 font-medium text-white transition-colors hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-40"
       >
         {useAdmin ? "Verify code and send" : queue.length > 1 ? `Send ${queue.length} files` : "Send file"}
