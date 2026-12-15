@@ -37,7 +37,7 @@ async function readObjectRange(url: string, offset: number, length: number): Pro
   const range = `${offset}-${offset + length - 1}`;
   const response = await fetch(url, {
     headers: { Range: `bytes=${range}` },
-    redirect: "error",
+    redirect: "manual",
     cache: "no-store",
     signal: AbortSignal.timeout(12_000),
   });
