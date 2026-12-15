@@ -1,6 +1,7 @@
 "use client";
 
 import { Zip, AsyncZipDeflate } from "fflate";
+import { MAX_FILE_SIZE_BYTES } from "./constants";
 
 /**
  * Bundles multiple files into a single ZIP blob, streaming each file's
@@ -25,15 +26,32 @@ export async function zipFiles(
 ): Promise<Blob> {
   const chunks: Uint8Array[] = [];
   const totalSize = files.reduce((sum, f) => sum + f.file.size, 0);
+  const names = new Set<string>();
   let doneSize = 0;
+  let compressedSize = 0;
+  let stopped = false;
 
   return new Promise((resolve, reject) => {
+    function stop(error: unknown) {
+      if (stopped) return;
+      stopped = true;
+      zip.terminate();
+      reject(error);
+    }
+
     const zip = new Zip((err, chunk, final) => {
       if (err) {
-        reject(err);
+        stop(err);
         return;
       }
-      if (chunk) chunks.push(chunk);
+      if (chunk) {
+        compressedSize += chunk.byteLength;
+        if (compressedSize > MAX_FILE_SIZE_BYTES) {
+          stop(new Error("The ZIP is larger than 50 MB. Choose one link with individual downloads or send fewer files."));
+          return;
+        }
+        chunks.push(chunk);
+      }
       if (final) {
         // fflate types each chunk as Uint8Array<ArrayBufferLike> (covering the
         // theoretical SharedArrayBuffer case), but Blob's constructor wants
@@ -46,21 +64,32 @@ export async function zipFiles(
 
     (async () => {
       for (const { name, file } of files) {
-        const entry = new AsyncZipDeflate(name, { level: 6 });
+        if (stopped) return;
+        const dot = name.lastIndexOf(".");
+        const stem = dot > 0 ? name.slice(0, dot) : name;
+        const extension = dot > 0 ? name.slice(dot) : "";
+        let entryName = name;
+        for (let suffix = 2; names.has(entryName); suffix++) {
+          entryName = `${stem} (${suffix})${extension}`;
+        }
+        names.add(entryName);
+        const entry = new AsyncZipDeflate(entryName, { level: 6 });
         zip.add(entry);
         const reader = file.stream().getReader();
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) {
-            entry.push(new Uint8Array(0), true);
-            break;
+        try {
+          while (!stopped) {
+            const { done, value } = await reader.read();
+            if (stopped || done) break;
+            doneSize += value.byteLength;
+            onProgress?.(totalSize > 0 ? doneSize / totalSize : 1);
+            entry.push(value, false);
           }
-          doneSize += value.byteLength;
-          onProgress?.(totalSize > 0 ? doneSize / totalSize : 1);
-          entry.push(value, false);
+          if (!stopped) entry.push(new Uint8Array(0), true);
+        } finally {
+          reader.releaseLock();
         }
       }
-      zip.end();
-    })().catch(reject);
+      if (!stopped) zip.end();
+    })().catch(stop);
   });
 }
