@@ -4,10 +4,10 @@ export const metadata = { title: "Terms of Service" };
 
 export default function TermsPage() {
   return (
-    <LegalPage title="Terms of Service" updated="23 September 2026">
+    <LegalPage title="Terms of Service" updated="15 December 2026">
       <p>
-        These Terms govern your use of File Link (&quot;the Service&quot;), a personal,
-        temporary file-sharing tool operated by Hemapriyan RK (&quot;we&quot;, &quot;us&quot;).
+        These Terms govern your use of File Link (&quot;the Service&quot;), a temporary
+        file-sharing tool operated by QenBel Technologies (&quot;we&quot;, &quot;us&quot;).
         By uploading a file, downloading a file, or otherwise using the Service, you agree to
         these Terms. If you do not agree, do not use the Service.
       </p>
@@ -104,18 +104,11 @@ export default function TermsPage() {
         otherwise clearly valid.
       </p>
 
-      <h2>8. Grievance Officer</h2>
+      <h2>8. Grievance contact</h2>
       <p>
-        In line with Rule 3(2) of the Information Technology (Intermediary Guidelines and Digital
-        Media Ethics Code) Rules, 2021, we designate the following Grievance Officer for the
-        Service:
+        To submit a grievance about the Service, email QenBel Technologies at{" "}
+        <a href="mailto:contact@qenbel.site">contact@qenbel.site</a>.
       </p>
-      <ul>
-        <li>Name: Hemapriyan RK</li>
-        <li>
-          Contact: <a href="mailto:1.connectwithhemapriyan@gmail.com">1.connectwithhemapriyan@gmail.com</a>
-        </li>
-      </ul>
       <p>
         We aim to acknowledge a complaint within 24 hours of receipt and to resolve it — including
         removing or disabling access to the reported content where warranted — within 15 days,
@@ -177,8 +170,8 @@ export default function TermsPage() {
 
       <h2>15. Contact</h2>
       <p>
-        For takedown requests, illegal-content reports, or legal inquiries, contact:{" "}
-        <a href="mailto:1.connectwithhemapriyan@gmail.com">1.connectwithhemapriyan@gmail.com</a>.
+        For takedown requests, illegal-content reports, or legal inquiries, email{" "}
+        <a href="mailto:contact@qenbel.site">contact@qenbel.site</a>.
       </p>
     </LegalPage>
   );

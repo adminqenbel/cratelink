@@ -4,10 +4,10 @@ export const metadata = { title: "Privacy Policy" };
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="14 December 2026">
+    <LegalPage title="Privacy Policy" updated="15 December 2026">
       <p>
-        File Link is built with no user accounts and no login. This policy explains the limited
-        data the Service does collect, why, and for how long.
+        QenBel Technologies operates File Link, which has no user accounts or login.
+        This policy explains what data the Service collects, why, and for how long.
       </p>
 
       <h2>1. What we collect</h2>
@@ -114,8 +114,8 @@ export default function PrivacyPage() {
 
       <h2>9. Contact</h2>
       <p>
-        For privacy questions, contact:{" "}
-        <a href="mailto:1.connectwithhemapriyan@gmail.com">1.connectwithhemapriyan@gmail.com</a>.
+        For privacy questions, email QenBel Technologies at{" "}
+        <a href="mailto:contact@qenbel.site">contact@qenbel.site</a>.
       </p>
     </LegalPage>
   );
